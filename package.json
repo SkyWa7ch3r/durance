@@ -1,0 +1,32 @@
+{
+  "name": "quiz",
+  "version": "1.0.0",
+  "description": "",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r --parallel build",
+    "check": "pnpm -r --parallel check",
+    "lint": "pnpm -r --parallel lint",
+    "test" : "pnpm -r --parallel test",
+    "generate": "pnpm --filter @quiz/db generate",
+    "migrate": "pnpm --filter @quiz/db migrate",
+    "reset" : "pnpm --filter @quiz/db reset"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^12.21.0",
+      "onFail": "download"
+    }
+  },
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "oxlint": "^1.93.0",
+    "typescript": "~7.0.2"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@quiz/tsconfig",
+  "private": true,
+  "main": "tsconfig.json",
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module"
+}

@@ -1,0 +1,19 @@
+{
+  "mode": "custom",
+  "pureModels": true,
+  "useMultipleFiles": false,
+  "singleFileName": "schemas.ts",
+  "variants": {
+    "pure": { "enabled": false },
+    "input": { "enabled": false },
+    "result": { "enabled": false }
+  },
+  "emit": {
+    "enums": true,
+    "pureModels": true,
+    "crud": false,
+    "results": false,
+    "variants": false,
+    "objects": false
+  }
+}

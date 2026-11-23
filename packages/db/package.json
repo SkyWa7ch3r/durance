@@ -1,0 +1,32 @@
+{
+  "name": "@quiz/db",
+  "private": "true",
+  "exports": {
+    "." : "./src/index.ts",
+    "./zod" : "./src/generated/zod/schemas.ts"
+  },
+  "scripts": {
+    "lint": "oxlint",
+    "check": "tsc -b --noEmit",
+    "generate": "prisma generate",
+    "migrate": "prisma migrate dev",
+    "reset" : "prisma migrate reset"
+  },
+  "dependencies": {
+    "@prisma/adapter-better-sqlite3": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "better-sqlite3": "^13.2.0",
+    "dotenv": "^18.0.10",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@quiz/tsconfig": "workspace:*",
+    "@types/better-sqlite3": "^9.6.0",
+    "prisma": "^7.10.1",
+    "prisma-zod-generator": "^3.3.1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module"
+}

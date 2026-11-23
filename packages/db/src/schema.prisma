@@ -1,0 +1,192 @@
+generator client {
+  provider = "prisma-client"
+  output   = "./generated"
+}
+
+generator zod {
+  provider = "prisma-zod-generator"
+  output   = "./generated/zod"
+  config   = "./zod-generator.config.json"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ---------- Enums ---------
+enum QuizStatus {
+  draft
+  published
+  archived
+}
+
+enum QuestionKind {
+  single
+  multiple
+  text
+}
+
+enum SessionMode {
+  individual
+  team
+}
+
+enum SessionPhase {
+  lobby
+  preview
+  question
+  locked
+  reveal
+  leaderboard
+  finished
+}
+
+// ---------- Quiz content (the reusable template) ----------
+
+model Quiz {
+  id        String     @id @default(uuid(7))
+  slug      String     @unique
+  title     String
+  status    QuizStatus     @default(draft)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  questions Question[]
+  sessions  Session[]
+}
+
+model Media {
+  id        String     @id @default(uuid(7))
+  hash      String     @unique // sha256 of the file contents
+  mime      String
+  size      Int
+  filename  String // original upload name, for display only
+  createdAt DateTime   @default(now())
+  questions Question[]
+}
+
+model Question {
+  id                String           @id @default(uuid(7))
+  quizId            String
+  quiz              Quiz             @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  position          Int
+  kind              QuestionKind           @default(single) // single | multiple | text, validated with Zod
+  prompt            String
+  timeLimit         Int              @default(30) // seconds
+  points            Int              @default(1)
+  mediaId           String?
+  media             Media?           @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  options           Option[]
+  acceptedAnswers   AcceptedAnswer[]
+  answers           Answer[]
+  currentInSessions Session[]
+
+  @@index([quizId, position])
+  @@index([mediaId])
+}
+
+model Option {
+  id         String         @id @default(uuid(7))
+  questionId String
+  question   Question       @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  position   Int
+  text       String
+  isCorrect  Boolean        @default(false)
+  selections AnswerOption[]
+
+  @@index([questionId, position])
+}
+
+model AcceptedAnswer {
+  id         String   @id @default(uuid(7))
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text       String
+
+  @@index([questionId])
+}
+
+// ---------- Live game (one run of a quiz) ----------
+
+model Session {
+  id                String        @id @default(uuid(7))
+  quizId            String
+  quiz              Quiz          @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  mode              SessionMode        @default(individual) // individual | team, validated with Zod
+  phase             SessionPhase        @default(lobby) // lobby | question | locked | reveal | leaderboard | finished
+  showLeaderboard   Boolean       @default(false) // overlay toggle, works over any phase
+  currentQuestionId String?
+  currentQuestion   Question?     @relation(fields: [currentQuestionId], references: [id], onDelete: SetNull)
+  closesAt          DateTime? // server-side deadline for the open question
+  createdAt         DateTime      @default(now())
+  startedAt         DateTime?
+  endedAt           DateTime?
+  teams             Team[]
+  participants      Participant[]
+
+  @@index([quizId])
+}
+
+model Team {
+  id        String        @id @default(uuid(7))
+  sessionId String
+  session   Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime      @default(now())
+  members   Participant[]
+
+  @@unique([sessionId, name])
+}
+
+model Participant {
+  id          String            @id @default(uuid(7))
+  sessionId   String
+  session     Session           @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  teamId      String? // null in individual mode
+  team        Team?             @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  name        String
+  token       String            @unique // stored in the player's browser, used to rejoin
+  joinedAt    DateTime          @default(now())
+  answers     Answer[]
+  adjustments ScoreAdjustment[]
+
+  @@unique([sessionId, name])
+  @@index([teamId])
+}
+
+model Answer {
+  id            String         @id @default(uuid(7))
+  participantId String
+  participant   Participant    @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  questionId    String
+  question      Question       @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text          String? // only for text questions
+  isCorrect     Boolean? // null until graded; the host can override
+  pointsAwarded Int            @default(0)
+  submittedAt   DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  selections    AnswerOption[]
+
+  @@unique([participantId, questionId])
+  @@index([questionId])
+}
+
+// Join table: which options a player picked (one row for single, several for multiple)
+model AnswerOption {
+  answerId String
+  answer   Answer @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  optionId String
+  option   Option @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@id([answerId, optionId])
+}
+
+model ScoreAdjustment {
+  id            String      @id @default(uuid(7))
+  participantId String
+  participant   Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  delta         Int
+  reason        String?
+  createdAt     DateTime    @default(now())
+
+  @@index([participantId])
+}

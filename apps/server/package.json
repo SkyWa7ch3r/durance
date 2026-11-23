@@ -1,0 +1,21 @@
+{
+  "name": "@quiz/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "check": "tsc --noEmit",
+    "lint": "oxlint",
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.8",
+    "hono": "^4.13.18",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "@quiz/tsconfig": "workspace:*",
+    "tsx": "^4.23.15"
+  }
+}
