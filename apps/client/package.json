@@ -11,11 +11,22 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@dnd-kit/collision": "^0.5.3",
+    "@dnd-kit/react": "^0.5.3",
+    "@fontsource-variable/encode-sans": "^5.3.0",
+    "@orpc/client": "2.0.0-beta.52",
+    "@quiz/api": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-router": "^1.170.46",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-resizable-panels": "^4.24.1",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@quiz/db": "workspace:*",
     "@quiz/tsconfig": "workspace:*",
+    "@tanstack/router-plugin": "^1.169.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",

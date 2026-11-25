@@ -7,6 +7,7 @@ if (!url) throw new Error("DATABASE_URL is required");
 
 const adapter = new PrismaBetterSqlite3({ url });
 export const prisma = new PrismaClient({ adapter });
+export { Prisma } from "./generated/client";
 
 // WAL lets reads continue while answers are being written.
 // PRAGMA journal_mode returns a row, so it needs $queryRawUnsafe rather than $executeRaw.

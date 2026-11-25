@@ -24,7 +24,7 @@ dist-ssr
 *.sw?
 
 # Prisma
-*.db
+*.db*
 **/*/generated
 **/*/.claude
 **/*/.agents

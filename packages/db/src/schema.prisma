@@ -47,7 +47,7 @@ model Quiz {
   id        String     @id @default(uuid(7))
   slug      String     @unique
   title     String
-  status    QuizStatus     @default(draft)
+  status    QuizStatus @default(draft)
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
   questions Question[]
@@ -69,7 +69,7 @@ model Question {
   quizId            String
   quiz              Quiz             @relation(fields: [quizId], references: [id], onDelete: Cascade)
   position          Int
-  kind              QuestionKind           @default(single) // single | multiple | text, validated with Zod
+  kind              QuestionKind     @default(single) // single | multiple | text, validated with Zod
   prompt            String
   timeLimit         Int              @default(30) // seconds
   points            Int              @default(1)
@@ -79,7 +79,10 @@ model Question {
   acceptedAnswers   AcceptedAnswer[]
   answers           Answer[]
   currentInSessions Session[]
+  layoutId          String?
+  layout            Layout?          @relation(fields: [layoutId], references: [id], onDelete: SetNull)
 
+  @@index([layoutId])
   @@index([quizId, position])
   @@index([mediaId])
 }
@@ -111,8 +114,8 @@ model Session {
   id                String        @id @default(uuid(7))
   quizId            String
   quiz              Quiz          @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  mode              SessionMode        @default(individual) // individual | team, validated with Zod
-  phase             SessionPhase        @default(lobby) // lobby | question | locked | reveal | leaderboard | finished
+  mode              SessionMode   @default(individual) // individual | team, validated with Zod
+  phase             SessionPhase  @default(lobby) // lobby | question | locked | reveal | leaderboard | finished
   showLeaderboard   Boolean       @default(false) // overlay toggle, works over any phase
   currentQuestionId String?
   currentQuestion   Question?     @relation(fields: [currentQuestionId], references: [id], onDelete: SetNull)
@@ -189,4 +192,16 @@ model ScoreAdjustment {
   createdAt     DateTime    @default(now())
 
   @@index([participantId])
+}
+
+model Layout {
+  id             String     @id @default(uuid(7))
+  name           String
+  desktop        Json
+  mobile         Json?
+  desktopColumns Int        @default(1)
+  mobileColumns  Int        @default(1)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  questions      Question[]
 }
