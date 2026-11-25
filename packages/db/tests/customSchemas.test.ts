@@ -1,26 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { LayoutTreeSchema } from "../src/customSchemas";
+import {
+  DEFAULT_PARTICIPANT_TREE,
+  LayoutTreeSchema,
+  ParticipantTreeSchema,
+} from "../src/customSchemas";
 
 const widget = (w: string) => ({ type: "widget", widget: w });
 
-const valid = {
+const split = (direction: string, ...parts: [number, unknown][]) => ({
   type: "split",
-  direction: "row",
-  children: [
-    { size: 60, node: widget("media") },
-    {
-      size: 40,
-      node: {
-        type: "split",
-        direction: "column",
-        children: [
-          { size: 50, node: widget("question") },
-          { size: 50, node: widget("answers") },
-        ],
-      },
-    },
-  ],
-};
+  direction,
+  children: parts.map(([size, node]) => ({ size, node })),
+});
+
+const valid = split(
+  "row",
+  [60, widget("media")],
+  [40, split("column", [50, widget("question")], [50, widget("answers")])],
+);
 
 describe("LayoutTreeSchema", () => {
   it("accepts a valid nested layout", () => {
@@ -28,40 +25,31 @@ describe("LayoutTreeSchema", () => {
   });
 
   it("accepts the float sizes the resize library reports", () => {
-    const tree = {
-      type: "split",
-      direction: "row",
-      children: [
-        { size: 16.327, node: widget("question") },
-        { size: 31.404, node: widget("media") },
-        { size: 52.269, node: widget("answers") },
-      ],
-    };
+    const tree = split(
+      "row",
+      [16.327, widget("question")],
+      [31.404, widget("media")],
+      [52.269, widget("answers")],
+    );
     expect(LayoutTreeSchema.safeParse(tree).success).toBe(true);
   });
 
   it("rejects a missing widget", () => {
-    const tree = {
-      type: "split",
-      direction: "row",
-      children: [
-        { size: 50, node: widget("question") },
-        { size: 50, node: widget("answers") },
-      ],
-    };
+    const tree = split(
+      "row",
+      [50, widget("question")],
+      [50, widget("answers")],
+    );
     expect(LayoutTreeSchema.safeParse(tree).success).toBe(false);
   });
 
   it("rejects a repeated widget", () => {
-    const tree = {
-      type: "split",
-      direction: "row",
-      children: [
-        { size: 34, node: widget("question") },
-        { size: 33, node: widget("question") },
-        { size: 33, node: widget("media") },
-      ],
-    };
+    const tree = split(
+      "row",
+      [34, widget("question")],
+      [33, widget("question")],
+      [33, widget("media")],
+    );
     expect(LayoutTreeSchema.safeParse(tree).success).toBe(false);
   });
 
@@ -78,29 +66,47 @@ describe("LayoutTreeSchema", () => {
   });
 });
 
-const withColumns = (columns: number) => ({
-  type: "split",
-  direction: "row",
-  children: [
-    { size: 34, node: widget("question") },
-    { size: 33, node: widget("media") },
-    { size: 33, node: { ...widget("answers"), columns } },
-  ],
-});
+describe("ParticipantTreeSchema", () => {
+  it("accepts question and answers only", () => {
+    const tree = split(
+      "column",
+      [40, widget("question")],
+      [60, widget("answers")],
+    );
+    expect(ParticipantTreeSchema.safeParse(tree).success).toBe(true);
+  });
 
-it("accepts 1 to 4 answer columns", () => {
-  for (const n of [1, 2, 3, 4]) {
-    expect(LayoutTreeSchema.safeParse(withColumns(n)).success).toBe(true);
-  }
-});
+  it("rejects a media widget", () => {
+    const tree = split(
+      "column",
+      [34, widget("question")],
+      [33, widget("answers")],
+      [33, widget("media")],
+    );
+    expect(ParticipantTreeSchema.safeParse(tree).success).toBe(false);
+  });
 
-it("rejects 0 and 5 columns", () => {
-  expect(LayoutTreeSchema.safeParse(withColumns(0)).success).toBe(false);
-  expect(LayoutTreeSchema.safeParse(withColumns(5)).success).toBe(false);
-});
+  it("rejects a missing answers widget", () => {
+    const tree = split(
+      "column",
+      [50, widget("question")],
+      [50, widget("question")],
+    );
+    expect(ParticipantTreeSchema.safeParse(tree).success).toBe(false);
+  });
 
-it("keeps columns when parsing", () => {
-  expect(JSON.stringify(LayoutTreeSchema.parse(withColumns(2)))).toContain(
-    '"columns":2',
-  );
+  it("isn't a valid projector layout either", () => {
+    const tree = split(
+      "column",
+      [40, widget("question")],
+      [60, widget("answers")],
+    );
+    expect(LayoutTreeSchema.safeParse(tree).success).toBe(false);
+  });
+
+  it("ships a default that is valid", () => {
+    expect(
+      ParticipantTreeSchema.safeParse(DEFAULT_PARTICIPANT_TREE).success,
+    ).toBe(true);
+  });
 });

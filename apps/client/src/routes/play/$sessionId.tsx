@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode, type SubmitEvent } from "react";
-import type { Widget } from "@quiz/db/customSchemas";
-import { presets, stacked } from "../../lib/layout";
-import { AnswerGrid, LayoutView } from "../../lib/quizView";
+import { DEFAULT_PARTICIPANT_TREE, type Widget } from "@quiz/db/customSchemas";
+import { stacked } from "../../lib/layout";
+import { AnswerGrid, LayoutView, MediaView } from "../../lib/quizView";
 import { useSession } from "../../lib/useSession";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { api } from "../../lib/orpc";
@@ -218,10 +218,10 @@ function PlayerGame({
 
   const open = state.phase === "question";
   const layout = q.layout;
-  const fallback = layout?.desktop ?? presets["Default"];
-  const tree = wide ? fallback : (layout?.mobile ?? stacked(fallback));
+  const participant = layout?.participant ?? DEFAULT_PARTICIPANT_TREE;
+  const tree = wide ? participant : stacked(participant);
   const columns = wide
-    ? (layout?.desktopColumns ?? 1)
+    ? (layout?.participantColumns ?? 1)
     : (layout?.mobileColumns ?? 1);
 
   const saved =
@@ -255,12 +255,7 @@ function PlayerGame({
       case "question":
         return <p className="text-xl font-semibold">{q.prompt}</p>;
       case "media":
-        // media isn't built yet, so this is only a placeholder
-        return (
-          <div className="grid h-full place-items-center text-neutral-500">
-            {q.media ? q.media.mime : "no media"}
-          </div>
-        );
+        return <MediaView media={q.media} />;
       case "answers":
         if (q.kind === "text") {
           return (

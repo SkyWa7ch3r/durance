@@ -1,7 +1,10 @@
 import { ORPCError } from "@orpc/server";
 import * as z from "zod";
-import { LayoutTreeSchema } from "@quiz/db/customSchemas";
-import { Prisma } from "@quiz/db";
+import {
+  DEFAULT_PARTICIPANT_TREE,
+  LayoutTreeSchema,
+  ParticipantTreeSchema,
+} from "@quiz/db/customSchemas";
 import { base } from "../base";
 import { isNotFound } from "../errors";
 import { LayoutOutputSchema, toLayout } from "./utils";
@@ -13,25 +16,16 @@ const createLayout = base
   .input(
     z.object({
       name,
-      desktop: LayoutTreeSchema,
-      mobile: LayoutTreeSchema.nullable().default(null), // null = auto-stack
-      desktopColumns: columns.default(1),
+      projector: LayoutTreeSchema,
+      participant: ParticipantTreeSchema.default(DEFAULT_PARTICIPANT_TREE),
+      projectorColumns: columns.default(1),
+      participantColumns: columns.default(1),
       mobileColumns: columns.default(1),
     }),
   )
   .output(LayoutOutputSchema)
   .handler(async ({ input, context: { prisma } }) =>
-    toLayout(
-      await prisma.layout.create({
-        data: {
-          name: input.name,
-          desktop: input.desktop,
-          mobile: input.mobile ?? Prisma.DbNull,
-          desktopColumns: input.desktopColumns,
-          mobileColumns: input.mobileColumns,
-        },
-      }),
-    ),
+    toLayout(await prisma.layout.create({ data: input })),
   );
 
 const readLayout = base
@@ -56,25 +50,18 @@ const updateLayout = base
     z.object({
       id: z.uuidv7(),
       name: name.optional(),
-      desktop: LayoutTreeSchema.optional(),
-      mobile: LayoutTreeSchema.nullable().optional(), // null = back to auto-stack, omitted = unchanged
-      desktopColumns: columns.optional(),
+      projector: LayoutTreeSchema.optional(),
+      participant: ParticipantTreeSchema.optional(),
+      projectorColumns: columns.optional(),
+      participantColumns: columns.optional(),
       mobileColumns: columns.optional(),
     }),
   )
   .output(LayoutOutputSchema)
   .handler(async ({ input, context: { prisma } }) => {
-    const { id, mobile, ...rest } = input;
+    const { id, ...data } = input;
     try {
-      return toLayout(
-        await prisma.layout.update({
-          where: { id },
-          data: {
-            ...rest,
-            ...(mobile !== undefined && { mobile: mobile ?? Prisma.DbNull }),
-          },
-        }),
-      );
+      return toLayout(await prisma.layout.update({ where: { id }, data }));
     } catch (e) {
       if (isNotFound(e)) throw new ORPCError("NOT_FOUND");
       throw e;
@@ -90,7 +77,7 @@ const deleteLayout = base
       const used = await tx.question.count({ where: { layoutId: input.id } });
       if (used > 0) {
         throw new ORPCError("CONFLICT", {
-          message: `${used} question${used === 1 ? "" : "s"} use this layout`,
+          message: `${used} question${used === 1 ? " uses" : "s use"} this layout`,
         });
       }
       try {

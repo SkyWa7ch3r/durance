@@ -10,6 +10,9 @@ import { hostRouter } from "./game/router";
 import { prisma } from "@quiz/db";
 import { resumeTimers } from "./game/service";
 import * as state from "./game/state";
+import { mediaRouter } from "./media/router";
+export { mediaDir } from "./media/storage";
+export { MEDIA_TYPES } from "./media/types";
 
 // Re-arms the timer of every question that was open when the server last stopped.
 await resumeTimers(prisma);
@@ -21,6 +24,7 @@ export const apiRouter = {
   participant: participantRouter,
   layout: layoutRouter,
   host: hostRouter,
+  media: mediaRouter,
 };
 
 export const serverHandler = new RPCHandler(apiRouter, {

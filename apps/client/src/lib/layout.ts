@@ -103,7 +103,7 @@ export function shapeOf(node: LayoutNode): string {
 export type Zone = "center" | "left" | "right" | "top" | "bottom";
 
 // Removes a widget, collapsing any split left with one child and rescaling the rest to 100.
-function removeWidget(node: LayoutNode, w: Widget): LayoutNode | null {
+export function removeWidget(node: LayoutNode, w: Widget): LayoutNode | null {
   if (node.type === "widget") return node.widget === w ? null : node;
 
   const kept = node.children.flatMap((c) => {
@@ -203,23 +203,6 @@ export function stacked(node: LayoutNode): LayoutNode {
   };
 }
 
-export const DEFAULT_COLUMNS = 1;
-
-export function answerColumnsOf(node: LayoutNode): number {
-  return findLeaf(node, "answers")?.columns ?? DEFAULT_COLUMNS;
-}
-
-export function withAnswerColumns(
-  node: LayoutNode,
-  columns: number,
-): LayoutNode {
-  if (node.type === "widget")
-    return node.widget === "answers" ? { ...node, columns } : node;
-  return {
-    ...node,
-    children: node.children.map((c) => ({
-      ...c,
-      node: withAnswerColumns(c.node, columns),
-    })),
-  };
-}
+// What a new layout's participant arrangement starts as: the projector layout without its media box.
+export const autoParticipant = (projector: LayoutNode): LayoutNode =>
+  removeWidget(projector, "media") ?? projector;

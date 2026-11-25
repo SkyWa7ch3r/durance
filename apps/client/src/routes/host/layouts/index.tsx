@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   moveWidget,
+  autoParticipant,
   presets,
   shapeOf,
   withSizes,
@@ -31,15 +32,32 @@ const sample = {
 };
 
 type Layout = Awaited<ReturnType<typeof api.layout.readMany>>[number];
+type Content = Pick<
+  Layout,
+  | "projector"
+  | "participant"
+  | "projectorColumns"
+  | "participantColumns"
+  | "mobileColumns"
+>;
 
-const snapshot = (l: Layout) =>
-  JSON.stringify([
-    l.name,
-    l.desktop,
-    l.mobile,
-    l.desktopColumns,
-    l.mobileColumns,
-  ]);
+const contentOf = (l: Layout): Content => ({
+  projector: l.projector,
+  participant: l.participant,
+  projectorColumns: l.projectorColumns,
+  participantColumns: l.participantColumns,
+  mobileColumns: l.mobileColumns,
+});
+
+const fresh = (projector: LayoutNode): Content => ({
+  projector,
+  participant: autoParticipant(projector),
+  projectorColumns: 1,
+  participantColumns: 1,
+  mobileColumns: 1,
+});
+
+const snapshot = (l: Layout) => JSON.stringify([l.name, contentOf(l)]);
 
 function Layouts() {
   const initial = Route.useLoaderData();
@@ -66,20 +84,9 @@ function Layouts() {
     }
   }
 
-  const create = (
-    name: string,
-    desktop: LayoutNode,
-    mobile: LayoutNode | null,
-    columns = { desktop: 1, mobile: 1 },
-  ) =>
+  const create = (name: string, content: Content) =>
     run(async () => {
-      const created = await api.layout.create({
-        name,
-        desktop,
-        mobile,
-        desktopColumns: columns.desktop,
-        mobileColumns: columns.mobile,
-      });
+      const created = await api.layout.create({ name, ...content });
       setLayouts((ls) => [...ls, created]);
       setSaved((ls) => [...ls, created]);
       setSelectedId(created.id);
@@ -97,7 +104,7 @@ function Layouts() {
               type="button"
               className="rounded border px-3 py-2"
               disabled={busy}
-              onClick={() => create(name, tree, null)}
+              onClick={() => create(name, fresh(tree))}
             >
               {name}
             </button>
@@ -111,42 +118,22 @@ function Layouts() {
   const selected = layouts.find((l) => l.id === selectedId) ?? layouts[0];
   const dirty = isDirty(selected);
 
-  const update = (
-    patch: Partial<
-      Pick<
-        Layout,
-        "name" | "desktop" | "mobile" | "desktopColumns" | "mobileColumns"
-      >
-    >,
-  ) =>
-    setLayouts((ls) =>
-      ls.map((l) => (l.id === selected.id ? { ...l, ...patch } : l)),
-    );
-
   // Functional updates, because a single drag can report several resize events at once
-  const editDesktop = (fn: (t: LayoutNode) => LayoutNode) =>
-    setLayouts((ls) =>
-      ls.map((l) =>
-        l.id === selected.id ? { ...l, desktop: fn(l.desktop) } : l,
-      ),
-    );
-
-  const editMobile = (fn: (t: LayoutNode) => LayoutNode) =>
-    setLayouts((ls) =>
-      ls.map((l) =>
-        l.id === selected.id && l.mobile ? { ...l, mobile: fn(l.mobile) } : l,
-      ),
-    );
+  const patch = (fn: (l: Layout) => Layout) =>
+    setLayouts((ls) => ls.map((l) => (l.id === selected.id ? fn(l) : l)));
+  const update = (changes: Partial<Content & Pick<Layout, "name">>) =>
+    patch((l) => ({ ...l, ...changes }));
+  const editProjector = (fn: (t: LayoutNode) => LayoutNode) =>
+    patch((l) => ({ ...l, projector: fn(l.projector) }));
+  const editParticipant = (fn: (t: LayoutNode) => LayoutNode) =>
+    patch((l) => ({ ...l, participant: fn(l.participant) }));
 
   const save = () =>
     run(async () => {
       const server = await api.layout.update({
         id: selected.id,
         name: selected.name,
-        desktop: selected.desktop,
-        mobile: selected.mobile,
-        desktopColumns: selected.desktopColumns,
-        mobileColumns: selected.mobileColumns,
+        ...contentOf(selected),
       });
       setSaved((ls) => ls.map((l) => (l.id === server.id ? server : l)));
     });
@@ -181,7 +168,7 @@ function Layouts() {
           className="rounded border px-3 py-1"
           disabled={busy}
           onClick={() =>
-            create("Untitled layout", presets["Three columns"], null)
+            create("Untitled layout", fresh(presets["Three columns"]))
           }
         >
           + New
@@ -212,12 +199,7 @@ function Layouts() {
           type="button"
           className="rounded border px-3 py-2"
           disabled={busy}
-          onClick={() =>
-            create(`${selected.name} copy`, selected.desktop, selected.mobile, {
-              desktop: selected.desktopColumns,
-              mobile: selected.mobileColumns,
-            })
-          }
+          onClick={() => create(`${selected.name} copy`, contentOf(selected))}
         >
           Duplicate
         </button>
@@ -235,53 +217,48 @@ function Layouts() {
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-md flex-1 flex-col gap-1">
-          <p className="text-sm text-neutral-500">Desktop</p>
+          <p className="text-sm text-neutral-500">Projector</p>
           <ColumnPicker
-            value={selected.desktopColumns}
-            onChange={(n) => update({ desktopColumns: n })}
+            value={selected.projectorColumns}
+            onChange={(n) => update({ projectorColumns: n })}
           />
           <Canvas
             key={selected.id}
-            node={selected.desktop}
-            columns={selected.desktopColumns}
+            node={selected.projector}
+            columns={selected.projectorColumns}
             className="aspect-video w-full"
-            onEdit={editDesktop}
+            onEdit={editProjector}
+          />
+        </div>
+
+        <div className="flex min-w-md flex-1 flex-col gap-1">
+          <p className="text-sm text-neutral-500">Participants</p>
+          <ColumnPicker
+            value={selected.participantColumns}
+            onChange={(n) => update({ participantColumns: n })}
+          />
+          <Canvas
+            key={`${selected.id}:participant`}
+            node={selected.participant}
+            columns={selected.participantColumns}
+            className="aspect-video w-full"
+            onEdit={editParticipant}
           />
         </div>
 
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-3">
-            <p className="text-sm text-neutral-500">
-              Mobile {selected.mobile ? "(custom)" : "(auto-stacked)"}
-            </p>
-            {selected.mobile ? (
-              <button
-                type="button"
-                className="rounded border px-2 py-0.5 text-sm"
-                onClick={() => update({ mobile: null })}
-              >
-                Reset to auto-stack
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="rounded border px-2 py-0.5 text-sm"
-                onClick={() => update({ mobile: stacked(selected.desktop) })}
-              >
-                Customise
-              </button>
-            )}
-          </div>
+          <p className="text-sm text-neutral-500">
+            Phone preview (stacked automatically)
+          </p>
           <ColumnPicker
             value={selected.mobileColumns}
             onChange={(n) => update({ mobileColumns: n })}
           />
           <Canvas
-            key={`${selected.id}:mobile`}
-            node={selected.mobile ?? stacked(selected.desktop)}
+            key={`${selected.id}:phone`}
+            node={stacked(selected.participant)}
             columns={selected.mobileColumns}
-            className="aspect-390/844 h-[75dvh]"
-            onEdit={selected.mobile ? editMobile : undefined}
+            className="aspect-390/844 h-[60dvh]"
           />
         </div>
       </div>

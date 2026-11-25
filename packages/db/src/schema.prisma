@@ -56,10 +56,11 @@ model Quiz {
 
 model Media {
   id        String     @id @default(uuid(7))
-  hash      String     @unique // sha256 of the file contents
-  mime      String
-  size      Int
-  filename  String // original upload name, for display only
+  hash      String?    @unique // sha256 of an uploaded file; null for a YouTube link
+  mime      String?
+  size      Int?
+  youtubeId String?    @unique
+  filename  String // the original file name, or the pasted link for YouTube
   createdAt DateTime   @default(now())
   questions Question[]
 }
@@ -195,13 +196,14 @@ model ScoreAdjustment {
 }
 
 model Layout {
-  id             String     @id @default(uuid(7))
-  name           String
-  desktop        Json
-  mobile         Json?
-  desktopColumns Int        @default(1)
-  mobileColumns  Int        @default(1)
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
-  questions      Question[]
+  id                 String     @id @default(uuid(7))
+  name               String
+  projector          Json       @map("desktop")
+  participant        Json? // null only on layouts saved before this existed; reads fill in a default
+  projectorColumns   Int        @default(1) @map("desktopColumns")
+  participantColumns Int        @default(1)
+  mobileColumns      Int        @default(1)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  questions          Question[]
 }

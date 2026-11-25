@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { QRCodeSVG } from "qrcode.react";
 import type { SessionState } from "@quiz/api";
 import type { Widget } from "@quiz/db/customSchemas";
 import { presets } from "../../lib/layout";
 import { AnswerGrid, LayoutView } from "../../lib/quizView";
+import { MediaPlayer, unlockAudio } from "../../lib/MediaPlayer";
 import { useSession } from "../../lib/useSession";
 
 export const Route = createFileRoute("/screen/$sessionId")({
@@ -40,6 +41,37 @@ function Leaderboard({
 }
 
 function Screen() {
+  const [soundOn, setSoundOn] = useState(
+    () => navigator.userActivation?.hasBeenActive ?? false,
+  );
+
+  useEffect(() => {
+    if (soundOn) return;
+    const unlock = () => {
+      unlockAudio();
+      setSoundOn(true);
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, [soundOn]);
+
+  return (
+    <>
+      <ScreenContent />
+      {!soundOn && (
+        <div className="pointer-events-none fixed inset-x-0 top-0 bg-yellow-100 px-4 py-2 text-center text-lg">
+          Click anywhere once to enable sound
+        </div>
+      )}
+    </>
+  );
+}
+
+function ScreenContent() {
   const { sessionId } = Route.useParams();
   const { state, connected, secondsLeft } = useSession(sessionId, "screen");
 
@@ -85,8 +117,9 @@ function Screen() {
   const q = state.question;
   if (!q) return <Message>…</Message>;
 
-  const tree = q.layout?.desktop ?? presets["Three columns"];
-  const columns = q.layout?.desktopColumns ?? 1;
+  const tree = q.layout?.projector ?? presets["Three columns"];
+  const columns = q.layout?.projectorColumns ?? 1;
+  const { playback } = state;
 
   function renderWidget(widget: Widget) {
     if (!q) return null;
@@ -94,12 +127,7 @@ function Screen() {
       case "question":
         return <p className="text-3xl font-semibold">{q.prompt}</p>;
       case "media":
-        // media upload and serving isn't built yet, so this is only a placeholder
-        return (
-          <div className="grid h-full place-items-center text-neutral-500">
-            {q.media ? q.media.mime : "no media"}
-          </div>
-        );
+        return <MediaPlayer media={q.media} playback={playback} />;
       case "answers":
         if (q.kind === "text") {
           return state?.reveal ? (

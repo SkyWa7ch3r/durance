@@ -23,6 +23,7 @@ const CreateQuestionInput = z
       .default([]),
     acceptedAnswers: z.array(z.string().trim().min(1)).default([]),
     layoutId: z.uuidv7().nullable().default(null),
+    mediaId: z.uuidv7().nullable().default(null),
   })
   .superRefine(checkAnswerShape);
 
@@ -45,6 +46,14 @@ const createQuestion = base
         }))
       ) {
         throw new ORPCError("NOT_FOUND", { message: "Layout not found" });
+      }
+      if (
+        question.mediaId &&
+        !(await req.context.prisma.media.count({
+          where: { id: question.mediaId },
+        }))
+      ) {
+        throw new ORPCError("NOT_FOUND", { message: "Media not found" });
       }
       return await req.context.prisma.question.create({
         data: {
@@ -95,6 +104,7 @@ const UpdateQuestionInput = z.object({
   timeLimit: z.number().int().min(5).max(600).optional(),
   points: z.number().int().min(0).optional(),
   layoutId: z.uuidv7().nullable().optional(),
+  mediaId: z.uuidv7().nullable().optional(), // null = remove the media, omitted = unchanged
   answers: z
     .object({
       kind: QuestionKindSchema,
@@ -127,6 +137,15 @@ const updateQuestion = base
         }))
       ) {
         throw new ORPCError("NOT_FOUND", { message: "Layout not found" });
+      }
+      if (
+        fields.mediaId &&
+        !(await tx.media.findUnique({
+          where: { id: fields.mediaId },
+          select: { id: true },
+        }))
+      ) {
+        throw new ORPCError("NOT_FOUND", { message: "Media not found" });
       }
 
       if (answers) {

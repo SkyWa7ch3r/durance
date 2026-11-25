@@ -1,5 +1,31 @@
 import type { ReactNode } from "react";
 import type { LayoutNode, Widget } from "@quiz/db/customSchemas";
+import type { PublicQuestion } from "@quiz/api";
+
+export function MediaView({ media }: { media: PublicQuestion["media"] }) {
+  if (!media) {
+    return (
+      <div className="grid h-full place-items-center text-neutral-500">
+        no media
+      </div>
+    );
+  }
+  if (media.kind === "image" && media.file) {
+    return (
+      <img
+        src={`/media/${media.file}`}
+        alt=""
+        className="h-full w-full object-contain"
+      />
+    );
+  }
+  // audio, video and YouTube get a real player in the playback step
+  return (
+    <div className="grid h-full place-items-center text-neutral-500">
+      {media.kind}
+    </div>
+  );
+}
 
 export function LayoutView({
   node,

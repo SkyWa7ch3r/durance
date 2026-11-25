@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { serverHandler } from "@quiz/api";
 import { serve } from "@hono/node-server";
 import { attachRealtime } from "@quiz/realtime";
+import { mediaRoutes } from "./media";
 
 const app = new Hono();
 
@@ -19,6 +20,8 @@ app.use("/rpc/*", async (c, next) => {
 
   await next();
 });
+
+app.route("/media", mediaRoutes);
 
 const server = serve({ fetch: app.fetch, port: 3000 });
 attachRealtime(server);

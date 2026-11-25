@@ -4,6 +4,9 @@ import type { SessionPhase, QuestionKind } from "@quiz/db/zod";
 import { toLayout } from "../layouts/utils";
 import { allowedFor } from "./service";
 import type { Command } from "./stateMachine";
+import { mediaKind, type MediaKind } from "../media/kind";
+import { fileNameOf } from "../media/storage";
+import { playbackOf, type Playback } from "./playback";
 
 type Db = typeof prisma;
 
@@ -17,11 +20,17 @@ export type PublicQuestion = {
   points: number;
   timeLimit: number;
   options: { id: string; text: string }[]; // no isCorrect, ever
-  media: { id: string; mime: string } | null;
+  media: {
+    id: string;
+    kind: MediaKind;
+    youtubeId: string | null;
+    file: string | null;
+  } | null;
   layout: {
-    desktop: LayoutNode;
-    mobile: LayoutNode | null;
-    desktopColumns: number;
+    projector: LayoutNode;
+    participant: LayoutNode;
+    projectorColumns: number;
+    participantColumns: number;
     mobileColumns: number;
   } | null;
 };
@@ -47,6 +56,7 @@ export type SessionState = {
   leaderboard: LeaderboardRow[] | null;
   allowed: Command[] | null; // host only
   now: string; // ISO string of the current time, for syncing timers
+  playback: Playback;
 };
 
 export type Me = {
@@ -130,6 +140,7 @@ export async function loadSession(db: Db, sessionId: string) {
     session,
     questions,
     leaderboard: showBoard ? await loadLeaderboard(db, sessionId) : null,
+    playback: playbackOf(session.id, session.currentQuestionId, session.phase),
   };
 }
 
@@ -148,11 +159,19 @@ function publicQuestion(q: Q): PublicQuestion {
     points: q.points,
     timeLimit: q.timeLimit,
     options: q.options.map((o) => ({ id: o.id, text: o.text })),
-    media: q.media ? { id: q.media.id, mime: q.media.mime } : null,
+    media: q.media
+      ? {
+          id: q.media.id,
+          kind: mediaKind(q.media),
+          youtubeId: q.media.youtubeId,
+          file: fileNameOf(q.media),
+        }
+      : null,
     layout: layout && {
-      desktop: layout.desktop,
-      mobile: layout.mobile,
-      desktopColumns: layout.desktopColumns,
+      projector: layout.projector,
+      participant: layout.participant,
+      projectorColumns: layout.projectorColumns,
+      participantColumns: layout.participantColumns,
       mobileColumns: layout.mobileColumns,
     },
   };
@@ -195,6 +214,7 @@ export function projectState(
     leaderboard,
     allowed: audience === "host" ? allowedFor(session, questions) : null,
     now: new Date().toISOString(),
+    playback: ctx.playback,
   };
 }
 

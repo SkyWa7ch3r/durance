@@ -6,6 +6,7 @@ import { allowedCommands, transition, type Command } from "./stateMachine";
 import { cancel, scheduleAt } from "./timers";
 import { gradeQuestion } from "./grading";
 import { emitChanged } from "./events";
+import { applyMedia, forget } from "./playback";
 
 type Db = typeof prisma;
 
@@ -108,6 +109,24 @@ export function runCommand(db: Db, sessionId: string, command: Command) {
       select: { id: true, timeLimit: true },
     });
 
+    if (
+      command === "mediaPlay" ||
+      command === "mediaPause" ||
+      command === "mediaRestart"
+    ) {
+      const allowed = transition(session.phase, command, {
+        isLastQuestion: isLastOf(questions, session.currentQuestionId),
+      });
+      if (!allowed.ok)
+        throw new ORPCError("CONFLICT", { message: allowed.reason });
+      if (!session.currentQuestionId)
+        throw new ORPCError("CONFLICT", { message: "No current question" });
+
+      applyMedia(sessionId, session.currentQuestionId, command);
+      emitChanged(sessionId);
+      return { session, allowed: allowedFor(session, questions) };
+    }
+
     const planned = plan(session, questions, command, new Date());
     if (!planned.ok)
       throw new ORPCError("CONFLICT", { message: planned.reason });
@@ -122,6 +141,7 @@ export function runCommand(db: Db, sessionId: string, command: Command) {
         await gradeQuestion(tx, next.currentQuestionId);
       return next;
     });
+    if (command === "finish") forget(sessionId);
     if (command === "startTimer" && updated.closesAt)
       armTimer(db, sessionId, updated.closesAt);
     else if (command === "lock" || command === "timerExpired")

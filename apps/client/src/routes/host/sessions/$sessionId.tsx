@@ -21,6 +21,14 @@ const COMMANDS = [
   { command: "toggleLeaderboard", label: "Show / hide leaderboard" },
 ] as const;
 
+type HostCommand = Parameters<typeof api.host.command>[0]["command"];
+
+const MEDIA_COMMANDS = [
+  { command: "mediaPlay", label: "Play" },
+  { command: "mediaPause", label: "Pause" },
+  { command: "mediaRestart", label: "Restart" },
+] as const;
+
 function SessionControl() {
   const session = Route.useLoaderData();
   const navigate = useNavigate();
@@ -31,7 +39,7 @@ function SessionControl() {
 
   const joinUrl = `${base.replace(/\/+$/, "")}/play/${session.id}`;
 
-  async function send(command: (typeof COMMANDS)[number]["command"]) {
+  async function send(command: HostCommand) {
     setError(null);
     setBusy(true);
     try {
@@ -92,6 +100,24 @@ function SessionControl() {
           </button>
         ))}
       </div>
+      {q?.media && q.media.kind !== "image" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-neutral-500">
+            Media: {state?.playback.status}
+          </span>
+          {MEDIA_COMMANDS.map(({ command, label }) => (
+            <button
+              key={command}
+              type="button"
+              className="rounded border px-3 py-1"
+              disabled={busy || !state?.allowed?.includes(command)}
+              onClick={() => send(command)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {error && <p className="text-red-600">{error}</p>}
 
       {q && state && (

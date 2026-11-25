@@ -32,6 +32,7 @@ const ctx = (phase: SessionPhase): SessionContext =>
       },
     ],
     leaderboard: null,
+    playback: { status: "paused", rev: 0, restarts: 0 },
   }) as unknown as SessionContext;
 
 describe("projectState", () => {

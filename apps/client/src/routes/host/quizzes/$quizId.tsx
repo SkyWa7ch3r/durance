@@ -5,11 +5,12 @@ import { api } from "../../../lib/orpc";
 
 export const Route = createFileRoute("/host/quizzes/$quizId")({
   loader: async ({ params }) => {
-    const [quiz, layouts] = await Promise.all([
+    const [quiz, layouts, media] = await Promise.all([
       api.quiz.read({ id: params.quizId }),
       api.layout.readMany(),
+      api.media.readMany(),
     ]);
-    return { quiz, layouts };
+    return { quiz, layouts, media };
   },
   component: QuizEditor,
 });
@@ -23,13 +24,14 @@ const blankOptions = (): Option[] => [
 ];
 
 function QuizEditor() {
-  const { quiz, layouts } = Route.useLoaderData();
+  const { quiz, layouts, media } = Route.useLoaderData();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
 
   // null = adding a new question, otherwise the id of the question being edited
   const [editingId, setEditingId] = useState<string | null>(null);
   const [layoutId, setLayoutId] = useState(""); // "" = none
+  const [mediaId, setMediaId] = useState(""); // "" = none
   const editing = quiz.questions.find((q) => q.id === editingId) ?? null;
 
   const [kind, setKind] = useState<QuestionKind>("single");
@@ -44,6 +46,7 @@ function QuizEditor() {
   function resetForm() {
     setEditingId(null);
     setLayoutId("");
+    setMediaId("");
     setKind("single");
     setPrompt("");
     setTimeLimit(30);
@@ -56,6 +59,7 @@ function QuizEditor() {
   function startEdit(q: Question) {
     setEditingId(q.id);
     setLayoutId(q.layoutId ?? "");
+    setMediaId(q.mediaId ?? "");
     setKind(q.kind);
     setPrompt(q.prompt);
     setTimeLimit(q.timeLimit);
@@ -110,6 +114,7 @@ function QuizEditor() {
       timeLimit,
       points,
       layoutId: layoutId || null,
+      mediaId: mediaId || null,
       options:
         kind === "text"
           ? []
@@ -144,6 +149,7 @@ function QuizEditor() {
           timeLimit: values.timeLimit,
           points: values.points,
           layoutId: values.layoutId,
+          mediaId: values.mediaId,
           ...(before !== JSON.stringify(answers) && { answers }),
         });
       } else {
@@ -151,8 +157,10 @@ function QuizEditor() {
       }
       await router.invalidate(); // re-runs the loader so the cards update
       const keepLayout = editing ? "" : layoutId;
+      const keepMedia = editing ? "" : mediaId;
       resetForm();
       setLayoutId(keepLayout);
+      setMediaId(keepMedia);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
@@ -180,6 +188,7 @@ function QuizEditor() {
             question={q}
             isEditing={q.id === editingId}
             layoutName={layouts.find((l) => l.id === q.layoutId)?.name}
+            mediaName={media.find((m) => m.id === q.mediaId)?.filename}
             onEdit={() => startEdit(q)}
             onDeleted={() => q.id === editingId && resetForm()}
           />
@@ -245,6 +254,21 @@ function QuizEditor() {
               {layouts.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            Media
+            <select
+              className="rounded border px-3 py-2"
+              value={mediaId}
+              onChange={(e) => setMediaId(e.target.value)}
+            >
+              <option value="">No media</option>
+              {media.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.kind} · {m.filename}
                 </option>
               ))}
             </select>
@@ -352,12 +376,14 @@ function QuestionCard({
   question,
   isEditing,
   layoutName,
+  mediaName,
   onEdit,
   onDeleted,
 }: {
   question: Question;
   isEditing: boolean;
   layoutName?: string;
+  mediaName?: string;
   onEdit: () => void;
   onDeleted: () => void;
 }) {
@@ -387,6 +413,7 @@ function QuestionCard({
           <p className="text-sm text-neutral-500">
             {question.kind} · {question.timeLimit}s · {question.points} pt
             {layoutName && ` · ${layoutName}`}
+            {mediaName && ` · ${mediaName}`}
           </p>
         </div>
         <div className="flex gap-3 text-sm">

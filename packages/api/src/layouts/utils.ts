@@ -1,12 +1,17 @@
 import * as z from "zod";
-import { LayoutTreeSchema } from "@quiz/db/customSchemas";
+import {
+  DEFAULT_PARTICIPANT_TREE,
+  LayoutTreeSchema,
+  ParticipantTreeSchema,
+} from "@quiz/db/customSchemas";
 
 export const LayoutOutputSchema = z.object({
   id: z.string(),
   name: z.string(),
-  desktop: LayoutTreeSchema,
-  mobile: LayoutTreeSchema.nullable(),
-  desktopColumns: z.number().int().min(1).max(4),
+  projector: LayoutTreeSchema,
+  participant: ParticipantTreeSchema,
+  projectorColumns: z.number().int().min(1).max(4),
+  participantColumns: z.number().int().min(1).max(4),
   mobileColumns: z.number().int().min(1).max(4),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -15,20 +20,24 @@ export const LayoutOutputSchema = z.object({
 type LayoutRow = {
   id: string;
   name: string;
-  desktop: unknown;
-  mobile: unknown;
-  desktopColumns: number;
+  projector: unknown;
+  participant: unknown;
+  projectorColumns: number;
+  participantColumns: number;
   mobileColumns: number;
   createdAt: Date;
   updatedAt: Date;
 };
 
-// Prisma hands back JSON as an untyped value. Parsing it gives typed trees,
-// and fails loudly here if a stored row is malformed.
 export function toLayout(row: LayoutRow) {
+  // A layout saved before participant layouts existed has none, and one that no longer
+  // validates gets the default too, so a bad row never breaks the pages that read it.
+  const participant = ParticipantTreeSchema.safeParse(row.participant);
   return {
     ...row,
-    desktop: LayoutTreeSchema.parse(row.desktop),
-    mobile: row.mobile === null ? null : LayoutTreeSchema.parse(row.mobile),
+    projector: LayoutTreeSchema.parse(row.projector),
+    participant: participant.success
+      ? participant.data
+      : DEFAULT_PARTICIPANT_TREE,
   };
 }
