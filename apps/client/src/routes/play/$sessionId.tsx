@@ -183,6 +183,7 @@ function PlayerGame({
 
   const showBoard =
     state.showLeaderboard ||
+    state.phase === "standings" ||
     state.phase === "leaderboard" ||
     state.phase === "finished";
   if (showBoard && state.leaderboard) {
@@ -190,7 +191,11 @@ function PlayerGame({
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-6">
         <h1 className="text-2xl font-bold">
-          {state.phase === "finished" ? "Final scores" : "Leaderboard"}
+          {state.phase === "finished"
+            ? "Final scores"
+            : state.phase === "standings" && state.round
+              ? `Standings after ${state.round.name}`
+              : "Leaderboard"}
         </h1>
         {rank > 0 && (
           <p>
@@ -213,7 +218,24 @@ function PlayerGame({
       </main>
     );
   }
-
+  if (state.phase === "category" && state.round) {
+    const { name, number, count, questionCount } = state.round;
+    return (
+      <Centered>
+        <div className="flex flex-col gap-2">
+          {count > 1 && (
+            <p className="text-neutral-500">
+              Category {number} of {count}
+            </p>
+          )}
+          <h1 className="text-3xl font-bold">{name}</h1>
+          <p className="text-neutral-500">
+            {questionCount} {questionCount === 1 ? "question" : "questions"}
+          </p>
+        </div>
+      </Centered>
+    );
+  }
   if (!q) return <Centered>…</Centered>;
 
   const open = state.phase === "question";
@@ -329,6 +351,7 @@ function PlayerGame({
           {!connected && " · reconnecting…"}
         </span>
         <span>
+          {state.round && `${state.round.name} · `}
           {(state.questionIndex ?? 0) + 1} / {state.questionCount}
         </span>
       </header>

@@ -2,6 +2,7 @@ import type { SessionPhase } from "@quiz/db/zod";
 
 export const COMMANDS = [
   "start",
+  "startCategory",
   "startTimer",
   "lock",
   "timerExpired", // sent by the server's own timer, never by a client
@@ -21,9 +22,15 @@ export const COMMANDS = [
 
 export type Command = (typeof COMMANDS)[number];
 
+// Where the quiz goes next depends on its categories, so the service works that out
+// (see rounds.ts) and hands it over. The state machine only decides what's allowed.
 export interface TransitionContext {
-  /** True when the current question is the last one in the quiz. */
-  isLastQuestion: boolean;
+  /** What `start` leads to: the first category's title card, or straight to the question. */
+  entry: "category" | "preview";
+  /** Where `next` and `skip` lead once a question is finished. */
+  after: "preview" | "category" | "standings" | "leaderboard";
+  /** Where `next` leads from the standings: the next category's title card. */
+  afterStandings: "category" | "preview";
 }
 
 export type TransitionResult =
@@ -48,29 +55,29 @@ const OVERLAYS: Partial<Record<SessionPhase, readonly Command[]>> = {
   leaderboard: ["openReview", "closeReview"],
 };
 
-// Moves the session to a different phase (or to the next question's preview).
+// Moves the session to a different phase.
 function phaseChange(
   phase: SessionPhase,
   command: Command,
   ctx: TransitionContext,
 ): SessionPhase | null {
-  const afterQuestion: SessionPhase = ctx.isLastQuestion
-    ? "leaderboard"
-    : "preview";
-
   switch (phase) {
     case "lobby":
-      return command === "start" ? "preview" : null;
+      return command === "start" ? ctx.entry : null;
+    case "category":
+      return command === "startCategory" ? "preview" : null;
     case "preview":
       if (command === "startTimer") return "question";
-      if (command === "skip") return afterQuestion;
+      if (command === "skip") return ctx.after;
       return null;
     case "question":
       return command === "lock" || command === "timerExpired" ? "locked" : null;
     case "locked":
       return command === "reveal" ? "reveal" : null;
     case "reveal":
-      return command === "next" ? afterQuestion : null;
+      return command === "next" ? ctx.after : null;
+    case "standings":
+      return command === "next" ? ctx.afterStandings : null;
     case "leaderboard":
       return command === "finish" ? "finished" : null;
     case "finished":

@@ -8,6 +8,7 @@ import {
   questionWithAnswersInclude,
   checkAnswerShape,
 } from "./utils";
+import { renumberQuiz } from "../categories/order";
 
 const CreateQuestionInput = z
   .object({
@@ -24,48 +25,67 @@ const CreateQuestionInput = z
     acceptedAnswers: z.array(z.string().trim().min(1)).default([]),
     layoutId: z.uuidv7().nullable().default(null),
     mediaId: z.uuidv7().nullable().default(null),
+    categoryId: z.uuidv7().nullable().default(null),
   })
   .superRefine(checkAnswerShape);
 
 const createQuestion = base
   .input(CreateQuestionInput)
   .output(QuestionWithAnswersSchema)
-  .handler(async (req) => {
-    const { quizId, options, acceptedAnswers, ...question } = req.input;
-
-    const last = await req.context.prisma.question.aggregate({
-      where: { quizId },
-      _max: { position: true },
-    });
+  .handler(async ({ input, context: { prisma } }) => {
+    const { quizId, options, acceptedAnswers, ...question } = input;
 
     try {
-      if (
-        question.layoutId &&
-        !(await req.context.prisma.layout.count({
-          where: { id: question.layoutId },
-        }))
-      ) {
-        throw new ORPCError("NOT_FOUND", { message: "Layout not found" });
-      }
-      if (
-        question.mediaId &&
-        !(await req.context.prisma.media.count({
-          where: { id: question.mediaId },
-        }))
-      ) {
-        throw new ORPCError("NOT_FOUND", { message: "Media not found" });
-      }
-      return await req.context.prisma.question.create({
-        data: {
-          ...question,
-          quizId,
-          position: (last._max.position ?? -1) + 1,
-          options: { create: options.map((o, i) => ({ ...o, position: i })) },
-          acceptedAnswers: {
-            create: acceptedAnswers.map((text) => ({ text })),
+      return await prisma.$transaction(async (tx) => {
+        if (
+          question.layoutId &&
+          !(await tx.layout.count({ where: { id: question.layoutId } }))
+        ) {
+          throw new ORPCError("NOT_FOUND", { message: "Layout not found" });
+        }
+        if (
+          question.mediaId &&
+          !(await tx.media.count({ where: { id: question.mediaId } }))
+        ) {
+          throw new ORPCError("NOT_FOUND", { message: "Media not found" });
+        }
+        if (
+          question.categoryId &&
+          !(await tx.category.count({
+            where: { id: question.categoryId, quizId },
+          }))
+        ) {
+          throw new ORPCError("NOT_FOUND", {
+            message: "Category not found in this quiz",
+          });
+        }
+
+        const last = await tx.question.aggregate({
+          where: { quizId },
+          _max: { position: true },
+        });
+
+        const created = await tx.question.create({
+          data: {
+            ...question,
+            quizId,
+            position: (last._max.position ?? -1) + 1,
+            options: { create: options.map((o, i) => ({ ...o, position: i })) },
+            acceptedAnswers: {
+              create: acceptedAnswers.map((text) => ({ text })),
+            },
           },
-        },
-        include: questionWithAnswersInclude,
+          select: { id: true },
+        });
+
+        // The new question starts at the end of the quiz. Renumbering moves it to the end of its category.
+        await renumberQuiz(tx, quizId);
+
+        // Read it back, because the position changed after the create
+        return tx.question.findUniqueOrThrow({
+          where: { id: created.id },
+          include: questionWithAnswersInclude,
+        });
       });
     } catch (e) {
       if (isForeignKeyViolation(e))
@@ -105,6 +125,7 @@ const UpdateQuestionInput = z.object({
   points: z.number().int().min(0).optional(),
   layoutId: z.uuidv7().nullable().optional(),
   mediaId: z.uuidv7().nullable().optional(), // null = remove the media, omitted = unchanged
+  categoryId: z.uuidv7().nullable().optional(), // null = no category, omitted = unchanged
   answers: z
     .object({
       kind: QuestionKindSchema,
@@ -124,10 +145,20 @@ const updateQuestion = base
     const { id, answers, ...fields } = input;
 
     return prisma.$transaction(async (tx) => {
+      const existing = await tx.question.findUnique({
+        where: { id },
+        select: { quizId: true, categoryId: true },
+      });
+      if (!existing) throw new ORPCError("NOT_FOUND");
       if (
-        !(await tx.question.findUnique({ where: { id }, select: { id: true } }))
+        fields.categoryId &&
+        !(await tx.category.count({
+          where: { id: fields.categoryId, quizId: existing.quizId },
+        }))
       ) {
-        throw new ORPCError("NOT_FOUND");
+        throw new ORPCError("NOT_FOUND", {
+          message: "Category not found in this quiz",
+        });
       }
       if (
         fields.layoutId &&
@@ -172,9 +203,31 @@ const updateQuestion = base
         });
       }
 
-      return tx.question.update({
+      const moving =
+        fields.categoryId !== undefined &&
+        fields.categoryId !== existing.categoryId;
+      // A question that changes category goes to the end of its new one
+      const last = moving
+        ? await tx.question.aggregate({
+            where: { quizId: existing.quizId },
+            _max: { position: true },
+          })
+        : null;
+
+      const updated = await tx.question.update({
         where: { id },
-        data: { ...fields, ...(answers && { kind: answers.kind }) },
+        data: {
+          ...fields,
+          ...(answers && { kind: answers.kind }),
+          ...(last && { position: (last._max.position ?? -1) + 1 }),
+        },
+        include: questionWithAnswersInclude,
+      });
+
+      if (!moving) return updated;
+      await renumberQuiz(tx, existing.quizId);
+      return tx.question.findUniqueOrThrow({
+        where: { id },
         include: questionWithAnswersInclude,
       });
     });

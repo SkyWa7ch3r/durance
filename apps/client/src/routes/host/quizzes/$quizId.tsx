@@ -5,18 +5,20 @@ import { api } from "../../../lib/orpc";
 
 export const Route = createFileRoute("/host/quizzes/$quizId")({
   loader: async ({ params }) => {
-    const [quiz, layouts, media] = await Promise.all([
+    const [quiz, layouts, media, categories] = await Promise.all([
       api.quiz.read({ id: params.quizId }),
       api.layout.readMany(),
       api.media.readMany(),
+      api.category.readMany({ quizId: params.quizId }),
     ]);
-    return { quiz, layouts, media };
+    return { quiz, layouts, media, categories };
   },
   component: QuizEditor,
 });
 
 type Question = Awaited<ReturnType<typeof api.quiz.read>>["questions"][number];
 type Option = { text: string; isCorrect: boolean };
+type Category = Awaited<ReturnType<typeof api.category.readMany>>[number];
 
 const blankOptions = (): Option[] => [
   { text: "", isCorrect: false },
@@ -24,7 +26,7 @@ const blankOptions = (): Option[] => [
 ];
 
 function QuizEditor() {
-  const { quiz, layouts, media } = Route.useLoaderData();
+  const { quiz, layouts, media, categories } = Route.useLoaderData();
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -32,6 +34,9 @@ function QuizEditor() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [layoutId, setLayoutId] = useState(""); // "" = none
   const [mediaId, setMediaId] = useState(""); // "" = none
+  const [categoryId, setCategoryId] = useState(""); // "" = none
+  const [newCategory, setNewCategory] = useState("");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const editing = quiz.questions.find((q) => q.id === editingId) ?? null;
 
   const [kind, setKind] = useState<QuestionKind>("single");
@@ -47,6 +52,7 @@ function QuizEditor() {
     setEditingId(null);
     setLayoutId("");
     setMediaId("");
+    setCategoryId("");
     setKind("single");
     setPrompt("");
     setTimeLimit(30);
@@ -60,6 +66,7 @@ function QuizEditor() {
     setEditingId(q.id);
     setLayoutId(q.layoutId ?? "");
     setMediaId(q.mediaId ?? "");
+    setCategoryId(q.categoryId ?? "");
     setKind(q.kind);
     setPrompt(q.prompt);
     setTimeLimit(q.timeLimit);
@@ -115,6 +122,7 @@ function QuizEditor() {
       points,
       layoutId: layoutId || null,
       mediaId: mediaId || null,
+      categoryId: categoryId || null,
       options:
         kind === "text"
           ? []
@@ -150,6 +158,7 @@ function QuizEditor() {
           points: values.points,
           layoutId: values.layoutId,
           mediaId: values.mediaId,
+          categoryId: values.categoryId,
           ...(before !== JSON.stringify(answers) && { answers }),
         });
       } else {
@@ -158,15 +167,56 @@ function QuizEditor() {
       await router.invalidate(); // re-runs the loader so the cards update
       const keepLayout = editing ? "" : layoutId;
       const keepMedia = editing ? "" : mediaId;
+      const keepCategory = editing ? "" : categoryId;
       resetForm();
       setLayoutId(keepLayout);
       setMediaId(keepMedia);
+      setCategoryId(keepCategory);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setSaving(false);
     }
   }
+
+  async function addCategory(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCategoryError(null);
+    try {
+      await api.category.create({ quizId: quiz.id, name: newCategory });
+      setNewCategory("");
+      await router.invalidate();
+    } catch (e) {
+      setCategoryError(e instanceof Error ? e.message : "Something went wrong");
+    }
+  }
+
+  async function moveCategory(index: number, by: -1 | 1) {
+    setCategoryError(null);
+    const ids = categories.map((c) => c.id);
+    const target = index + by;
+    if (target < 0 || target >= ids.length) return;
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    try {
+      await api.category.reorder({ quizId: quiz.id, ids });
+      await router.invalidate(); // the questions follow, because the server renumbers the quiz
+    } catch (e) {
+      setCategoryError(e instanceof Error ? e.message : "Something went wrong");
+    }
+  }
+
+  const uncategorised = quiz.questions.filter((q) => !q.categoryId);
+  const renderCard = (q: Question) => (
+    <QuestionCard
+      key={q.id}
+      question={q}
+      isEditing={q.id === editingId}
+      layoutName={layouts.find((l) => l.id === q.layoutId)?.name}
+      mediaName={media.find((m) => m.id === q.mediaId)?.filename}
+      onEdit={() => startEdit(q)}
+      onDeleted={() => q.id === editingId && resetForm()}
+    />
+  );
 
   return (
     <section className="flex flex-col gap-6">
@@ -181,19 +231,65 @@ function QuizEditor() {
         <p className="text-neutral-500">No questions yet.</p>
       )}
 
-      <ol className="flex flex-col gap-4">
-        {quiz.questions.map((q) => (
-          <QuestionCard
-            key={q.id}
-            question={q}
-            isEditing={q.id === editingId}
-            layoutName={layouts.find((l) => l.id === q.layoutId)?.name}
-            mediaName={media.find((m) => m.id === q.mediaId)?.filename}
-            onEdit={() => startEdit(q)}
-            onDeleted={() => q.id === editingId && resetForm()}
+      <form onSubmit={addCategory} className="flex items-end gap-2">
+        <label className="flex flex-col gap-1">
+          New category
+          <input
+            className="rounded border px-3 py-2"
+            value={newCategory}
+            maxLength={60}
+            onChange={(e) => setNewCategory(e.target.value)}
           />
-        ))}
-      </ol>
+        </label>
+        <button
+          type="submit"
+          className="rounded border px-3 py-2"
+          disabled={!newCategory.trim()}
+        >
+          Add category
+        </button>
+      </form>
+      {categoryError && <p className="text-red-600">{categoryError}</p>}
+
+      <div className="flex flex-col gap-8">
+        {uncategorised.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {categories.length > 0 && (
+              <h2 className="text-lg font-semibold">
+                Uncategorised (plays first)
+              </h2>
+            )}
+            <ol className="flex flex-col gap-4">
+              {uncategorised.map(renderCard)}
+            </ol>
+          </div>
+        )}
+
+        {categories.map((c, i) => {
+          const inCategory = quiz.questions.filter(
+            (q) => q.categoryId === c.id,
+          );
+          return (
+            <div key={c.id} className="flex flex-col gap-3">
+              <CategoryRow
+                category={c}
+                canMoveUp={i > 0}
+                canMoveDown={i < categories.length - 1}
+                onMove={(by) => moveCategory(i, by)}
+              />
+              {inCategory.length === 0 ? (
+                <p className="text-neutral-500">
+                  No questions in this category.
+                </p>
+              ) : (
+                <ol className="flex flex-col gap-4">
+                  {inCategory.map(renderCard)}
+                </ol>
+              )}
+            </div>
+          );
+        })}
+      </div>
 
       <form ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-3">
         <h2 className="text-xl font-semibold">
@@ -273,6 +369,23 @@ function QuizEditor() {
               ))}
             </select>
           </label>
+          {categories.length > 0 && (
+            <label className="flex flex-col gap-1">
+              Category
+              <select
+                className="rounded border px-3 py-2"
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+              >
+                <option value="">No category</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
         {kind === "text" ? (
@@ -468,5 +581,126 @@ function QuestionCard({
         </div>
       )}
     </li>
+  );
+}
+
+function CategoryRow({
+  category,
+  canMoveUp,
+  canMoveDown,
+  onMove,
+}: {
+  category: Category;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMove: (by: -1 | 1) => void;
+}) {
+  const router = useRouter();
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(category.name);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function run(action: () => Promise<void>) {
+    setError(null);
+    setBusy(true);
+    try {
+      await action();
+      await router.invalidate();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onRename(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    return run(async () => {
+      await api.category.rename({ id: category.id, name });
+      setRenaming(false);
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-3">
+        {renaming ? (
+          <form onSubmit={onRename} className="flex gap-2">
+            <input
+              className="rounded border px-2 py-1"
+              value={name}
+              maxLength={60}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="rounded border px-2 py-1"
+              disabled={busy || !name.trim()}
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              className="rounded border px-2 py-1"
+              onClick={() => {
+                setRenaming(false);
+                setName(category.name);
+              }}
+            >
+              Cancel
+            </button>
+          </form>
+        ) : (
+          <h2 className="text-lg font-semibold">
+            {category.name}{" "}
+            <span className="text-sm font-normal text-neutral-500">
+              {category.questionCount}{" "}
+              {category.questionCount === 1 ? "question" : "questions"}
+            </span>
+          </h2>
+        )}
+
+        <div className="flex gap-3 text-sm">
+          <button
+            type="button"
+            className="underline"
+            disabled={!canMoveUp}
+            onClick={() => onMove(-1)}
+          >
+            Move up
+          </button>
+          <button
+            type="button"
+            className="underline"
+            disabled={!canMoveDown}
+            onClick={() => onMove(1)}
+          >
+            Move down
+          </button>
+          <button
+            type="button"
+            className="underline"
+            onClick={() => setRenaming((r) => !r)}
+          >
+            Rename
+          </button>
+          <button
+            type="button"
+            className="underline"
+            disabled={busy}
+            onClick={() =>
+              confirm(`Delete the category "${category.name}"?`) &&
+              run(async () => {
+                await api.category.delete({ id: category.id });
+              })
+            }
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+      {error && <p className="text-red-600">{error}</p>}
+    </div>
   );
 }

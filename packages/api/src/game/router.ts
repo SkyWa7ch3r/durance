@@ -17,6 +17,7 @@ const HostCommand = z.enum([
   "mediaPlay",
   "mediaPause",
   "mediaRestart",
+  "startCategory",
 ]);
 
 const command = base

@@ -1,16 +1,26 @@
 import { ORPCError } from "@orpc/server";
 import type { prisma } from "@quiz/db";
 import type { SessionPhase } from "@quiz/db/zod";
-import { serialised } from "./queue";
-import { allowedCommands, transition, type Command } from "./stateMachine";
-import { cancel, scheduleAt } from "./timers";
-import { gradeQuestion } from "./grading";
 import { emitChanged } from "./events";
+import { gradeQuestion } from "./grading";
 import { applyMedia, forget } from "./playback";
+import { serialised } from "./queue";
+import { afterQuestion, entryTo } from "./rounds";
+import {
+  allowedCommands,
+  transition,
+  type Command,
+  type TransitionContext,
+} from "./stateMachine";
+import { cancel, scheduleAt } from "./timers";
 
 type Db = typeof prisma;
 
-export type QuestionRef = { id: string; timeLimit: number };
+export type QuestionRef = {
+  id: string;
+  timeLimit: number;
+  categoryId: string | null;
+};
 
 type SessionState = {
   phase: SessionPhase;
@@ -30,15 +40,24 @@ export type SessionPatch = {
 const indexOf = (questions: QuestionRef[], id: string | null) =>
   questions.findIndex((q) => q.id === id);
 
-const isLastOf = (questions: QuestionRef[], id: string | null) => {
-  const i = indexOf(questions, id);
-  return i !== -1 && i === questions.length - 1;
-};
+// Works out where the quiz can go from here, for the state machine.
+function contextFor(
+  questions: QuestionRef[],
+  currentId: string | null,
+): TransitionContext {
+  const index = indexOf(questions, currentId);
+  return {
+    entry: entryTo(questions, 0),
+    after: index === -1 ? "preview" : afterQuestion(questions, index),
+    afterStandings: index === -1 ? "preview" : entryTo(questions, index + 1),
+  };
+}
 
 export function allowedFor(session: SessionState, questions: QuestionRef[]) {
-  return allowedCommands(session.phase, {
-    isLastQuestion: isLastOf(questions, session.currentQuestionId),
-  });
+  return allowedCommands(
+    session.phase,
+    contextFor(questions, session.currentQuestionId),
+  );
 }
 
 export function plan(
@@ -51,9 +70,12 @@ export function plan(
     return { ok: false, reason: "This quiz has no questions" };
 
   const index = indexOf(questions, session.currentQuestionId);
-  const isLast = isLastOf(questions, session.currentQuestionId);
 
-  const result = transition(session.phase, command, { isLastQuestion: isLast });
+  const result = transition(
+    session.phase,
+    command,
+    contextFor(questions, session.currentQuestionId),
+  );
   if (!result.ok) return result;
 
   const patch: SessionPatch = { phase: result.phase };
@@ -76,8 +98,13 @@ export function plan(
       break;
     case "next":
     case "skip":
-      if (!isLast && index !== -1)
-        patch.currentQuestionId = questions[index + 1].id;
+      // The pointer moves on, except when the quiz pauses on the standings or ends
+      if (
+        (result.phase === "preview" || result.phase === "category") &&
+        index !== -1
+      ) {
+        patch.currentQuestionId = questions[index + 1]?.id;
+      }
       break;
     case "finish":
       patch.endedAt = now;
@@ -106,21 +133,25 @@ export function runCommand(db: Db, sessionId: string, command: Command) {
     const questions = await db.question.findMany({
       where: { quizId: session.quizId },
       orderBy: { position: "asc" },
-      select: { id: true, timeLimit: true },
+      select: { id: true, timeLimit: true, categoryId: true },
     });
 
+    // Media commands change what the projector plays, not anything stored
     if (
       command === "mediaPlay" ||
       command === "mediaPause" ||
       command === "mediaRestart"
     ) {
-      const allowed = transition(session.phase, command, {
-        isLastQuestion: isLastOf(questions, session.currentQuestionId),
-      });
+      const allowed = transition(
+        session.phase,
+        command,
+        contextFor(questions, session.currentQuestionId),
+      );
       if (!allowed.ok)
         throw new ORPCError("CONFLICT", { message: allowed.reason });
-      if (!session.currentQuestionId)
+      if (!session.currentQuestionId) {
         throw new ORPCError("CONFLICT", { message: "No current question" });
+      }
 
       applyMedia(sessionId, session.currentQuestionId, command);
       emitChanged(sessionId);
@@ -141,11 +172,13 @@ export function runCommand(db: Db, sessionId: string, command: Command) {
         await gradeQuestion(tx, next.currentQuestionId);
       return next;
     });
-    if (command === "finish") forget(sessionId);
+
     if (command === "startTimer" && updated.closesAt)
       armTimer(db, sessionId, updated.closesAt);
     else if (command === "lock" || command === "timerExpired")
       cancel(sessionId);
+    if (command === "finish") forget(sessionId);
+
     emitChanged(sessionId);
     return { session: updated, allowed: allowedFor(updated, questions) };
   });

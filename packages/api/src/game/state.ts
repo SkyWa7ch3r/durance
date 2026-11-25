@@ -33,6 +33,7 @@ export type PublicQuestion = {
     participantColumns: number;
     mobileColumns: number;
   } | null;
+  category: string | null;
 };
 
 export type AnswerKey = {
@@ -40,6 +41,13 @@ export type AnswerKey = {
   acceptedAnswers: string[];
 };
 export type LeaderboardRow = { id: string; name: string; score: number };
+
+export type Round = {
+  name: string;
+  number: number;
+  count: number;
+  questionCount: number;
+};
 
 // Dates travel as ISO strings, because the socket carries plain JSON.
 export type SessionState = {
@@ -57,6 +65,7 @@ export type SessionState = {
   allowed: Command[] | null; // host only
   now: string; // ISO string of the current time, for syncing timers
   playback: Playback;
+  round: Round | null; // the current question's category, for the title card and header
 };
 
 export type Me = {
@@ -128,11 +137,13 @@ export async function loadSession(db: Db, sessionId: string) {
       acceptedAnswers: true,
       media: true,
       layout: true,
+      category: { select: { name: true } },
     },
   });
 
   const showBoard =
     session.showLeaderboard ||
+    session.phase === "standings" ||
     session.phase === "leaderboard" ||
     session.phase === "finished";
 
@@ -174,6 +185,7 @@ function publicQuestion(q: Q): PublicQuestion {
       participantColumns: layout.participantColumns,
       mobileColumns: layout.mobileColumns,
     },
+    category: q.category?.name ?? null,
   };
 }
 
@@ -181,6 +193,40 @@ const answerKey = (q: Q): AnswerKey => ({
   correctOptionIds: q.options.filter((o) => o.isCorrect).map((o) => o.id),
   acceptedAnswers: q.acceptedAnswers.map((a) => a.text),
 });
+
+const QUESTION_PHASES: SessionPhase[] = [
+  "preview",
+  "question",
+  "locked",
+  "reveal",
+];
+
+// Which category the current question is in, and where it falls among the quiz's categories.
+function roundOf(questions: Q[], current: Q | null): Round | null {
+  if (!current?.categoryId) return null;
+
+  const order: { id: string; name: string }[] = [];
+  for (const q of questions) {
+    if (
+      q.categoryId &&
+      q.category &&
+      !order.some((c) => c.id === q.categoryId)
+    ) {
+      order.push({ id: q.categoryId, name: q.category.name });
+    }
+  }
+
+  const position = order.findIndex((c) => c.id === current.categoryId);
+  if (position === -1) return null;
+
+  return {
+    name: order[position].name,
+    number: position + 1,
+    count: order.length,
+    questionCount: questions.filter((q) => q.categoryId === current.categoryId)
+      .length,
+  };
+}
 
 export function projectState(
   ctx: SessionContext,
@@ -190,10 +236,7 @@ export function projectState(
   const index = questions.findIndex((q) => q.id === session.currentQuestionId);
   const current = index === -1 ? null : questions[index];
 
-  const showsQuestion =
-    session.phase !== "lobby" &&
-    session.phase !== "leaderboard" &&
-    session.phase !== "finished";
+  const showsQuestion = QUESTION_PHASES.includes(session.phase);
 
   const keyVisible =
     audience === "host"
@@ -215,6 +258,7 @@ export function projectState(
     allowed: audience === "host" ? allowedFor(session, questions) : null,
     now: new Date().toISOString(),
     playback: ctx.playback,
+    round: roundOf(questions, current),
   };
 }
 

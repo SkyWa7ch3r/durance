@@ -99,21 +99,43 @@ function ScreenContent() {
 
   const showBoard =
     state.showLeaderboard ||
+    state.phase === "standings" ||
     state.phase === "leaderboard" ||
     state.phase === "finished";
   if (showBoard && state.leaderboard) {
+    const heading =
+      state.phase === "finished"
+        ? "Final scores"
+        : state.phase === "standings" && state.round
+          ? `Standings after ${state.round.name}`
+          : "Leaderboard";
     return (
       <main className="grid min-h-dvh place-items-center p-8">
         <div className="flex w-full flex-col items-center gap-6">
-          <h1 className="text-5xl font-bold">
-            {state.phase === "finished" ? "Final scores" : "Leaderboard"}
-          </h1>
+          <h1 className="text-5xl font-bold">{heading}</h1>
           <Leaderboard rows={state.leaderboard} />
         </div>
       </main>
     );
   }
-
+  if (state.phase === "category" && state.round) {
+    const { name, number, count, questionCount } = state.round;
+    return (
+      <main className="grid min-h-dvh place-items-center p-8">
+        <div className="flex flex-col items-center gap-4 text-center">
+          {count > 1 && (
+            <p className="text-3xl text-neutral-500">
+              Category {number} of {count}
+            </p>
+          )}
+          <h1 className="text-7xl font-bold">{name}</h1>
+          <p className="text-3xl text-neutral-500">
+            {questionCount} {questionCount === 1 ? "question" : "questions"}
+          </p>
+        </div>
+      </main>
+    );
+  }
   const q = state.question;
   if (!q) return <Message>…</Message>;
 
@@ -163,6 +185,12 @@ function ScreenContent() {
     <div className="flex h-dvh flex-col overflow-hidden">
       <header className="shrink-0 border-b px-6 py-3 text-xl font-semibold">
         {state.quizTitle}
+        {state.round && (
+          <span className="font-normal text-neutral-500">
+            {" "}
+            · {state.round.name}
+          </span>
+        )}
       </header>
       <div className="min-h-0 flex-1">
         <LayoutView node={tree} renderWidget={renderWidget} />

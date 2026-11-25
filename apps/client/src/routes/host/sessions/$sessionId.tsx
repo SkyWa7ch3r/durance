@@ -12,6 +12,7 @@ export const Route = createFileRoute("/host/sessions/$sessionId")({
 // The first six are the main flow, and the rest are side actions.
 const COMMANDS = [
   { command: "start", label: "Start quiz" },
+  { command: "startCategory", label: "Start category" },
   { command: "startTimer", label: "Start timer" },
   { command: "lock", label: "Lock answers" },
   { command: "reveal", label: "Reveal answer" },
@@ -70,7 +71,10 @@ function SessionControl() {
         <div>
           <h1 className="text-2xl font-bold">{session.quizTitle}</h1>
           <p className="text-neutral-500">
-            {phase} · {state?.playerCount ?? session.participantCount} players
+            {phase}
+            {state?.round && ` · ${state.round.name}`}
+            {" · "}
+            {state?.playerCount ?? session.participantCount} players
             {phase === "question" &&
               secondsLeft !== null &&
               ` · ${secondsLeft}s left`}
@@ -96,7 +100,9 @@ function SessionControl() {
             disabled={busy || !state?.allowed?.includes(command)}
             onClick={() => send(command)}
           >
-            {label}
+            {command === "next" && state?.phase === "standings"
+              ? "Continue"
+              : label}
           </button>
         ))}
       </div>

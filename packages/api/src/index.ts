@@ -10,6 +10,7 @@ import { hostRouter } from "./game/router";
 import { prisma } from "@quiz/db";
 import { resumeTimers } from "./game/service";
 import * as state from "./game/state";
+import { categoryRouter } from "./categories/router";
 import { mediaRouter } from "./media/router";
 export { mediaDir } from "./media/storage";
 export { MEDIA_TYPES } from "./media/types";
@@ -25,6 +26,7 @@ export const apiRouter = {
   layout: layoutRouter,
   host: hostRouter,
   media: mediaRouter,
+  category: categoryRouter,
 };
 
 export const serverHandler = new RPCHandler(apiRouter, {

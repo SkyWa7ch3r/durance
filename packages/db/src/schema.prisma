@@ -33,10 +33,12 @@ enum SessionMode {
 
 enum SessionPhase {
   lobby
+  category
   preview
   question
   locked
   reveal
+  standings
   leaderboard
   finished
 }
@@ -44,14 +46,15 @@ enum SessionPhase {
 // ---------- Quiz content (the reusable template) ----------
 
 model Quiz {
-  id        String     @id @default(uuid(7))
-  slug      String     @unique
-  title     String
-  status    QuizStatus @default(draft)
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
-  questions Question[]
-  sessions  Session[]
+  id         String     @id @default(uuid(7))
+  slug       String     @unique
+  title      String
+  status     QuizStatus @default(draft)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  questions  Question[]
+  sessions   Session[]
+  categories Category[]
 }
 
 model Media {
@@ -82,7 +85,10 @@ model Question {
   currentInSessions Session[]
   layoutId          String?
   layout            Layout?          @relation(fields: [layoutId], references: [id], onDelete: SetNull)
+  categoryId        String?
+  category          Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
+  @@index([categoryId])
   @@index([layoutId])
   @@index([quizId, position])
   @@index([mediaId])
@@ -206,4 +212,16 @@ model Layout {
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
   questions          Question[]
+}
+
+model Category {
+  id        String     @id @default(uuid(7))
+  quizId    String
+  quiz      Quiz       @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  name      String
+  position  Int
+  questions Question[]
+
+  @@unique([quizId, name])
+  @@index([quizId, position])
 }

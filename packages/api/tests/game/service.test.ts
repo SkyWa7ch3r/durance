@@ -2,9 +2,18 @@ import { describe, expect, it } from "vitest";
 import { plan, type QuestionRef } from "../../src/game/service";
 
 const questions: QuestionRef[] = [
-  { id: "q1", timeLimit: 30 },
-  { id: "q2", timeLimit: 45 },
+  { id: "q1", timeLimit: 30, categoryId: null },
+  { id: "q2", timeLimit: 45, categoryId: null },
 ];
+
+// Three categories, so the first one ends with standings and the second doesn't
+const rounds: QuestionRef[] = [
+  { id: "a1", timeLimit: 30, categoryId: "A" },
+  { id: "a2", timeLimit: 30, categoryId: "A" },
+  { id: "b1", timeLimit: 30, categoryId: "B" },
+  { id: "c1", timeLimit: 30, categoryId: "C" },
+];
+
 const now = new Date("2026-12-04T10:00:00Z");
 const base = { currentQuestionId: null, showLeaderboard: false } as const;
 
@@ -137,5 +146,106 @@ describe("plan", () => {
 
   it("rejects everything for a quiz with no questions", () => {
     expect(plan({ ...base, phase: "lobby" }, [], "start", now).ok).toBe(false);
+  });
+});
+
+describe("plan with categories", () => {
+  it("start opens on the first category's title card, pointing at its first question", () => {
+    expect(
+      patchOf(plan({ ...base, phase: "lobby" }, rounds, "start", now)),
+    ).toMatchObject({
+      phase: "category",
+      currentQuestionId: "a1",
+    });
+  });
+
+  it("startCategory moves to the question without moving the pointer", () => {
+    const patch = patchOf(
+      plan(
+        { ...base, phase: "category", currentQuestionId: "a1" },
+        rounds,
+        "startCategory",
+        now,
+      ),
+    );
+    expect(patch.phase).toBe("preview");
+    expect(patch.currentQuestionId).toBeUndefined();
+  });
+
+  it("moves through a category without a title card in between", () => {
+    expect(
+      patchOf(
+        plan(
+          { ...base, phase: "reveal", currentQuestionId: "a1" },
+          rounds,
+          "next",
+          now,
+        ),
+      ),
+    ).toMatchObject({ phase: "preview", currentQuestionId: "a2" });
+  });
+
+  it("pauses on the standings after the first of three categories, keeping the pointer", () => {
+    const patch = patchOf(
+      plan(
+        { ...base, phase: "reveal", currentQuestionId: "a2" },
+        rounds,
+        "next",
+        now,
+      ),
+    );
+    expect(patch.phase).toBe("standings");
+    expect(patch.currentQuestionId).toBeUndefined();
+  });
+
+  it("goes from the standings to the next category's title card", () => {
+    expect(
+      patchOf(
+        plan(
+          { ...base, phase: "standings", currentQuestionId: "a2" },
+          rounds,
+          "next",
+          now,
+        ),
+      ),
+    ).toMatchObject({ phase: "category", currentQuestionId: "b1" });
+  });
+
+  it("skips the standings after the penultimate category", () => {
+    expect(
+      patchOf(
+        plan(
+          { ...base, phase: "reveal", currentQuestionId: "b1" },
+          rounds,
+          "next",
+          now,
+        ),
+      ),
+    ).toMatchObject({ phase: "category", currentQuestionId: "c1" });
+  });
+
+  it("goes to the final leaderboard after the last category", () => {
+    const patch = patchOf(
+      plan(
+        { ...base, phase: "reveal", currentQuestionId: "c1" },
+        rounds,
+        "next",
+        now,
+      ),
+    );
+    expect(patch.phase).toBe("leaderboard");
+  });
+
+  it("skipping the last question of a category goes where next would", () => {
+    expect(
+      patchOf(
+        plan(
+          { ...base, phase: "preview", currentQuestionId: "a2" },
+          rounds,
+          "skip",
+          now,
+        ),
+      ).phase,
+    ).toBe("standings");
   });
 });

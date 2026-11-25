@@ -70,3 +70,62 @@ describe("projectState", () => {
     }
   });
 });
+
+describe("rounds", () => {
+  const question = (id: string, category: string) => ({
+    id,
+    position: 0,
+    kind: "single",
+    prompt: "P",
+    points: 1,
+    timeLimit: 30,
+    media: null,
+    layout: null,
+    categoryId: category,
+    category: { name: category },
+    options: [{ id: `${id}-o`, position: 0, text: "x", isCorrect: true }],
+    acceptedAnswers: [],
+  });
+
+  const roundsCtx = (phase: SessionPhase, current: string) =>
+    ({
+      session: {
+        id: "s1",
+        quizId: "z1",
+        phase,
+        showLeaderboard: false,
+        currentQuestionId: current,
+        closesAt: null,
+        quiz: { title: "Quiz" },
+        _count: { participants: 3 },
+      },
+      questions: [
+        question("a1", "A"),
+        question("a2", "A"),
+        question("b1", "B"),
+      ],
+      leaderboard: null,
+      playback: { status: "paused", rev: 0, restarts: 0 },
+    }) as unknown as SessionContext;
+
+  it("shows the category on a title card, with no question yet", () => {
+    const state = projectState(roundsCtx("category", "b1"), "screen");
+    expect(state.question).toBeNull();
+    expect(state.round).toEqual({
+      name: "B",
+      number: 2,
+      count: 2,
+      questionCount: 1,
+    });
+  });
+
+  it("keeps the finished category's name on the standings, with no question", () => {
+    const state = projectState(roundsCtx("standings", "a2"), "player");
+    expect(state.question).toBeNull();
+    expect(state.round?.name).toBe("A");
+  });
+
+  it("has no round for a quiz without categories", () => {
+    expect(projectState(ctx("preview"), "screen").round).toBeNull();
+  });
+});
