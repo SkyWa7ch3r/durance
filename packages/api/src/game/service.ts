@@ -2,7 +2,7 @@ import { ORPCError } from "@orpc/server";
 import type { prisma } from "@quiz/db";
 import type { SessionPhase } from "@quiz/db/zod";
 import { emitChanged } from "./events";
-import { gradeQuestion } from "./grading";
+import { gradeQuestion, normalise } from "./grading";
 import { applyMedia, forget } from "./playback";
 import { serialised } from "./queue";
 import { afterQuestion, entryTo } from "./rounds";
@@ -191,4 +191,58 @@ export async function resumeTimers(db: Db) {
     select: { id: true, closesAt: true },
   });
   for (const s of open) if (s.closesAt) armTimer(db, s.id, s.closesAt);
+}
+
+// Adds a typed answer to the current question's accepted answers. While the question is open
+// that's all it does, since grading happens at lock. Once locked, everyone is re-graded.
+export function acceptTypedAnswer(db: Db, sessionId: string, text: string) {
+  return serialised(sessionId, async () => {
+    const session = await db.session.findUnique({ where: { id: sessionId } });
+    if (!session) throw new ORPCError("NOT_FOUND");
+
+    const questions = await db.question.findMany({
+      where: { quizId: session.quizId },
+      orderBy: { position: "asc" },
+      select: { id: true, timeLimit: true, categoryId: true },
+    });
+
+    const allowed = transition(
+      session.phase,
+      "grade",
+      contextFor(questions, session.currentQuestionId),
+    );
+    if (!allowed.ok)
+      throw new ORPCError("CONFLICT", { message: allowed.reason });
+
+    const questionId = session.currentQuestionId;
+    if (!questionId)
+      throw new ORPCError("CONFLICT", { message: "No current question" });
+    if (normalise(text) === "") {
+      throw new ORPCError("BAD_REQUEST", {
+        message: "That answer has nothing in it to match",
+      });
+    }
+
+    await db.$transaction(async (tx) => {
+      const question = await tx.question.findUnique({
+        where: { id: questionId },
+        include: { acceptedAnswers: true },
+      });
+      if (!question || question.kind !== "text") {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Only typed answers can be accepted",
+        });
+      }
+      if (
+        !question.acceptedAnswers.some(
+          (a) => normalise(a.text) === normalise(text),
+        )
+      ) {
+        await tx.acceptedAnswer.create({ data: { questionId, text } });
+      }
+      if (session.phase === "locked") await gradeQuestion(tx, questionId);
+    });
+
+    emitChanged(sessionId);
+  });
 }

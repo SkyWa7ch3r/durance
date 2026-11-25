@@ -147,9 +147,11 @@ describe("overlays", () => {
     }
   });
 
-  it("allows grade only in locked", () => {
+  it("allows grade in question and locked only", () => {
     for (const phase of PHASES) {
-      expect(transition(phase, "grade", mid).ok).toBe(phase === "locked");
+      expect(transition(phase, "grade", mid).ok).toBe(
+        phase === "question" || phase === "locked",
+      );
     }
   });
 

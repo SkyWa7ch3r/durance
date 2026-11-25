@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { QRCodeSVG } from "qrcode.react";
 import { api } from "../../../lib/orpc";
 import { useSession } from "../../../lib/useSession";
+import type { SessionState } from "@quiz/api";
 
 export const Route = createFileRoute("/host/sessions/$sessionId")({
   loader: ({ params }) => api.session.read({ id: params.sessionId }),
@@ -81,14 +82,6 @@ function SessionControl() {
             {!connected && " · reconnecting…"}
           </p>
         </div>
-        <a
-          className="underline"
-          href={`/screen/${session.id}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Open projector
-        </a>
       </header>
 
       <div className="flex flex-wrap gap-2">
@@ -125,7 +118,9 @@ function SessionControl() {
         </div>
       )}
       {error && <p className="text-red-600">{error}</p>}
-
+      {state && (
+        <AnswersPanel state={state} busy={busy} onLock={() => send("lock")} />
+      )}
       {q && state && (
         <div className="flex flex-col gap-2 rounded border p-4">
           <p className="text-sm text-neutral-500">
@@ -163,23 +158,39 @@ function SessionControl() {
         </ol>
       )}
 
-      <details className="flex flex-col gap-3">
-        <summary className="cursor-pointer">Join link and QR code</summary>
-        <div className="mt-3 flex flex-col gap-3">
-          <label className="flex max-w-md flex-col gap-1">
-            Address players will use
-            <input
-              className="rounded border px-3 py-2"
-              value={base}
-              onChange={(e) => setBase(e.target.value)}
-            />
-          </label>
-          <div className="inline-block self-start bg-white p-3">
-            <QRCodeSVG value={joinUrl} size={192} />
-          </div>
-          <p className="break-all">{joinUrl}</p>
+      <div className="flex flex-wrap items-start gap-6 rounded border p-4">
+        <div className="bg-white p-3">
+          <QRCodeSVG value={joinUrl} size={160} />
         </div>
-      </details>
+        <div className="flex min-w-0 flex-col gap-3">
+          <a
+            className="self-start rounded border-2 px-4 py-2 font-semibold"
+            href={`/screen/${session.id}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open projector
+          </a>
+          <p className="break-all text-sm">{joinUrl}</p>
+          <div className="flex flex-wrap items-end gap-2">
+            <button
+              type="button"
+              className="rounded border px-3 py-1"
+              onClick={() => navigator.clipboard?.writeText(joinUrl)}
+            >
+              Copy link
+            </button>
+            <label className="flex flex-col gap-1 text-sm">
+              Address players will use
+              <input
+                className="rounded border px-2 py-1"
+                value={base}
+                onChange={(e) => setBase(e.target.value)}
+              />
+            </label>
+          </div>
+        </div>
+      </div>
 
       <button
         type="button"
@@ -191,5 +202,161 @@ function SessionControl() {
         Delete session
       </button>
     </section>
+  );
+}
+
+function AnswersPanel({
+  state,
+  busy,
+  onLock,
+}: {
+  state: SessionState;
+  busy: boolean;
+  onLock: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [accepting, setAccepting] = useState<string | null>(null);
+
+  const q = state.question;
+  const rows = state.participants;
+  if (!q || !rows || !["question", "locked", "reveal"].includes(state.phase))
+    return null;
+
+  const optionText = new Map(q.options.map((o) => [o.id, o.text]));
+  const answered = rows.filter((r) => r.answered);
+  const waiting = rows.filter((r) => !r.answered);
+  const live = state.phase === "question";
+  const graded = !live;
+  const canAccept = state.allowed?.includes("grade") ?? false;
+
+  const describe = (r: (typeof rows)[number]) =>
+    q.kind === "text"
+      ? (r.text ?? "")
+      : r.optionIds.map((id) => optionText.get(id) ?? "?").join(", ");
+
+  // Incorrect typed answers, grouped by what they say (ignoring case)
+  const wrong = new Map<string, { text: string; names: string[] }>();
+  if (q.kind === "text") {
+    for (const r of answered) {
+      if (r.correct !== false) continue;
+      const text = (r.text ?? "").trim();
+      const key = text.toLowerCase();
+      const group = wrong.get(key) ?? { text, names: [] };
+      group.names.push(r.name);
+      wrong.set(key, group);
+    }
+  }
+
+  async function accept(text: string) {
+    setError(null);
+    setAccepting(text);
+    try {
+      await api.host.acceptAnswer({ sessionId: state.id, text });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setAccepting(null);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">
+          Answers: {answered.length} of {rows.length}
+        </h2>
+        {state.phase === "question" && (
+          <button
+            type="button"
+            className="rounded border px-3 py-1"
+            disabled={busy || !state.allowed?.includes("lock")}
+            onClick={onLock}
+          >
+            {waiting.length === 0
+              ? "Everyone's in: lock answers"
+              : "Lock answers now"}
+          </button>
+        )}
+      </div>
+
+      <div className="h-2 rounded bg-neutral-200">
+        <div
+          className="h-2 rounded bg-neutral-600"
+          style={{
+            width: `${rows.length ? (answered.length / rows.length) * 100 : 0}%`,
+          }}
+        />
+      </div>
+
+      {state.phase === "question" && waiting.length > 0 && (
+        <p className="text-sm text-neutral-500">
+          Waiting on{" "}
+          {waiting
+            .slice(0, 8)
+            .map((r) => r.name)
+            .join(", ")}
+          {waiting.length > 8 && ` and ${waiting.length - 8} more`}
+        </p>
+      )}
+
+      <table className="w-full text-left text-sm">
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.participantId} className="border-t">
+              <td className="py-1 pr-4 font-medium">{r.name}</td>
+              <td className="py-1">
+                {r.answered ? (
+                  <>
+                    {r.correct !== null && (
+                      <span className="mr-2">{r.correct ? "✓" : "✗"}</span>
+                    )}
+                    {describe(r)}
+                  </>
+                ) : (
+                  <span className="text-neutral-400">
+                    {graded ? "no answer" : "…"}
+                  </span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {q.kind === "text" && (
+        <div className="flex flex-col gap-2 border-t pt-3">
+          <h3 className="font-semibold">
+            Incorrect answers{live && " so far"}
+          </h3>
+          {wrong.size === 0 ? (
+            <p className="text-sm text-neutral-500">None.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {[...wrong.entries()].map(([key, g]) => (
+                <li key={key} className="flex flex-wrap items-center gap-3">
+                  <span className="font-medium">“{g.text}”</span>
+                  <span className="text-sm text-neutral-500">
+                    {g.names.join(", ")}
+                  </span>
+                  {canAccept && (
+                    <button
+                      type="button"
+                      className="rounded border px-2 py-0.5 text-sm"
+                      disabled={accepting !== null}
+                      onClick={() => accept(g.text)}
+                    >
+                      {accepting === g.text
+                        ? "Accepting…"
+                        : "Accept as correct"}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {error && <p className="text-red-600">{error}</p>}
+        </div>
+      )}
+    </div>
   );
 }

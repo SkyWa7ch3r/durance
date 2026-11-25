@@ -7,6 +7,7 @@ import type { Command } from "./stateMachine";
 import { mediaKind, type MediaKind } from "../media/kind";
 import { fileNameOf } from "../media/storage";
 import { playbackOf, type Playback } from "./playback";
+import { isCorrect as gradeAnswer } from "./grading";
 
 type Db = typeof prisma;
 
@@ -49,6 +50,15 @@ export type Round = {
   questionCount: number;
 };
 
+export type HostAnswer = {
+  participantId: string;
+  name: string;
+  answered: boolean;
+  optionIds: string[];
+  text: string | null;
+  correct: boolean | null; // null until the question is locked
+};
+
 // Dates travel as ISO strings, because the socket carries plain JSON.
 export type SessionState = {
   id: string;
@@ -66,6 +76,7 @@ export type SessionState = {
   now: string; // ISO string of the current time, for syncing timers
   playback: Playback;
   round: Round | null; // the current question's category, for the title card and header
+  participants: HostAnswer[] | null; // host only
 };
 
 export type Me = {
@@ -141,6 +152,26 @@ export async function loadSession(db: Db, sessionId: string) {
     },
   });
 
+  const roster = await db.participant.findMany({
+    where: { sessionId },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
+  const answers = session.currentQuestionId
+    ? await db.answer.findMany({
+        where: {
+          questionId: session.currentQuestionId,
+          participant: { sessionId },
+        },
+        select: {
+          participantId: true,
+          text: true,
+          isCorrect: true,
+          selections: { select: { optionId: true } },
+        },
+      })
+    : [];
+
   const showBoard =
     session.showLeaderboard ||
     session.phase === "standings" ||
@@ -150,6 +181,8 @@ export async function loadSession(db: Db, sessionId: string) {
   return {
     session,
     questions,
+    roster,
+    answers,
     leaderboard: showBoard ? await loadLeaderboard(db, sessionId) : null,
     playback: playbackOf(session.id, session.currentQuestionId, session.phase),
   };
@@ -228,6 +261,30 @@ function roundOf(questions: Q[], current: Q | null): Round | null {
   };
 }
 
+function hostRows(ctx: SessionContext): HostAnswer[] {
+  const current = ctx.questions.find(
+    (q) => q.id === ctx.session.currentQuestionId,
+  );
+  const byParticipant = new Map(ctx.answers.map((a) => [a.participantId, a]));
+
+  return ctx.roster.map((p) => {
+    const a = byParticipant.get(p.id);
+    const optionIds = a?.selections.map((s) => s.optionId) ?? [];
+    return {
+      participantId: p.id,
+      name: p.name,
+      answered: !!a,
+      optionIds,
+      text: a?.text ?? null,
+      // Stored once the question is locked. Until then it's what the answer would score right now.
+      correct: !a
+        ? null
+        : (a.isCorrect ??
+          (current ? gradeAnswer(current, { text: a.text, optionIds }) : null)),
+    };
+  });
+}
+
 export function projectState(
   ctx: SessionContext,
   audience: Audience,
@@ -259,6 +316,7 @@ export function projectState(
     now: new Date().toISOString(),
     playback: ctx.playback,
     round: roundOf(questions, current),
+    participants: audience === "host" ? hostRows(ctx) : null,
   };
 }
 

@@ -33,6 +33,8 @@ const ctx = (phase: SessionPhase): SessionContext =>
     ],
     leaderboard: null,
     playback: { status: "paused", rev: 0, restarts: 0 },
+    roster: [],
+    answers: [],
   }) as unknown as SessionContext;
 
 describe("projectState", () => {
@@ -127,5 +129,99 @@ describe("rounds", () => {
 
   it("has no round for a quiz without categories", () => {
     expect(projectState(ctx("preview"), "screen").round).toBeNull();
+  });
+});
+
+describe("host answers", () => {
+  const withAnswers = (phase: SessionPhase) =>
+    ({
+      ...ctx(phase),
+      roster: [
+        { id: "p1", name: "Ana" },
+        { id: "p2", name: "Bo" },
+      ],
+      answers: [
+        {
+          participantId: "p1",
+          text: "teapot",
+          isCorrect: false,
+          selections: [{ optionId: "o2" }],
+        },
+      ],
+    }) as unknown as SessionContext;
+
+  it("tells the host who answered what, and who hasn't", () => {
+    expect(projectState(withAnswers("locked"), "host").participants).toEqual([
+      {
+        participantId: "p1",
+        name: "Ana",
+        answered: true,
+        optionIds: ["o2"],
+        text: "teapot",
+        correct: false,
+      },
+      {
+        participantId: "p2",
+        name: "Bo",
+        answered: false,
+        optionIds: [],
+        text: null,
+        correct: null,
+      },
+    ]);
+  });
+
+  it("never tells players or the projector", () => {
+    for (const audience of ["player", "screen"] as const) {
+      expect(
+        projectState(withAnswers("question"), audience).participants,
+      ).toBeNull();
+    }
+  });
+  it("shows the host how a choice would score while the question is still open", () => {
+    const open = {
+      ...withAnswers("question"),
+      answers: [
+        {
+          participantId: "p1",
+          text: null,
+          isCorrect: null,
+          selections: [{ optionId: "o1" }],
+        },
+      ],
+    } as unknown as SessionContext;
+    expect(projectState(open, "host").participants?.[0].correct).toBe(true);
+  });
+
+  it("grades typed answers live against the accepted answers", () => {
+    const base = withAnswers("question");
+    const typed = {
+      ...base,
+      questions: [
+        {
+          ...base.questions[0],
+          kind: "text",
+          options: [],
+          acceptedAnswers: [{ text: "teapot" }],
+        },
+      ],
+      answers: [
+        {
+          participantId: "p1",
+          text: "Teapot!",
+          isCorrect: null,
+          selections: [],
+        },
+        {
+          participantId: "p2",
+          text: "kettle",
+          isCorrect: null,
+          selections: [],
+        },
+      ],
+    } as unknown as SessionContext;
+    expect(
+      projectState(typed, "host").participants?.map((r) => r.correct),
+    ).toEqual([true, false]);
   });
 });

@@ -49,7 +49,7 @@ const OVERLAYS: Partial<Record<SessionPhase, readonly Command[]>> = {
     "openReview",
     "closeReview",
   ],
-  question: ["mediaPlay", "mediaPause", "mediaRestart"],
+  question: ["mediaPlay", "mediaPause", "mediaRestart", "grade"],
   locked: ["grade"],
   reveal: ["openReview", "closeReview"],
   leaderboard: ["openReview", "closeReview"],
