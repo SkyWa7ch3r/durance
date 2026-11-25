@@ -12,10 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HostRouteRouteImport } from './routes/host/route'
 import { Route as HostIndexRouteImport } from './routes/host/index'
+import { Route as PlaySessionIdRouteImport } from './routes/play/$sessionId'
+import { Route as ScreenSessionIdRouteImport } from './routes/screen/$sessionId'
 import { Route as HostLayoutsIndexRouteImport } from './routes/host/layouts/index'
 import { Route as HostQuizzesIndexRouteImport } from './routes/host/quizzes/index'
 import { Route as HostQuizzesQuizIdRouteImport } from './routes/host/quizzes/$quizId'
 import { Route as HostSessionsIndexRouteImport } from './routes/host/sessions/index'
+import { Route as HostSessionsSessionIdRouteImport } from './routes/host/sessions/$sessionId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -31,6 +34,16 @@ const HostIndexRoute = HostIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => HostRouteRoute,
+} as any)
+const PlaySessionIdRoute = PlaySessionIdRouteImport.update({
+  id: '/play/$sessionId',
+  path: '/play/$sessionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ScreenSessionIdRoute = ScreenSessionIdRouteImport.update({
+  id: '/screen/$sessionId',
+  path: '/screen/$sessionId',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const HostLayoutsIndexRoute = HostLayoutsIndexRouteImport.update({
   id: '/layouts/',
@@ -52,20 +65,31 @@ const HostSessionsIndexRoute = HostSessionsIndexRouteImport.update({
   path: '/sessions/',
   getParentRoute: () => HostRouteRoute,
 } as any)
+const HostSessionsSessionIdRoute = HostSessionsSessionIdRouteImport.update({
+  id: '/sessions/$sessionId',
+  path: '/sessions/$sessionId',
+  getParentRoute: () => HostRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/host': typeof HostRouteRouteWithChildren
+  '/play/$sessionId': typeof PlaySessionIdRoute
+  '/screen/$sessionId': typeof ScreenSessionIdRoute
   '/host/': typeof HostIndexRoute
   '/host/quizzes/$quizId': typeof HostQuizzesQuizIdRoute
+  '/host/sessions/$sessionId': typeof HostSessionsSessionIdRoute
   '/host/layouts/': typeof HostLayoutsIndexRoute
   '/host/quizzes/': typeof HostQuizzesIndexRoute
   '/host/sessions/': typeof HostSessionsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/play/$sessionId': typeof PlaySessionIdRoute
+  '/screen/$sessionId': typeof ScreenSessionIdRoute
   '/host': typeof HostIndexRoute
   '/host/quizzes/$quizId': typeof HostQuizzesQuizIdRoute
+  '/host/sessions/$sessionId': typeof HostSessionsSessionIdRoute
   '/host/layouts': typeof HostLayoutsIndexRoute
   '/host/quizzes': typeof HostQuizzesIndexRoute
   '/host/sessions': typeof HostSessionsIndexRoute
@@ -74,8 +98,11 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/host': typeof HostRouteRouteWithChildren
+  '/play/$sessionId': typeof PlaySessionIdRoute
+  '/screen/$sessionId': typeof ScreenSessionIdRoute
   '/host/': typeof HostIndexRoute
   '/host/quizzes/$quizId': typeof HostQuizzesQuizIdRoute
+  '/host/sessions/$sessionId': typeof HostSessionsSessionIdRoute
   '/host/layouts/': typeof HostLayoutsIndexRoute
   '/host/quizzes/': typeof HostQuizzesIndexRoute
   '/host/sessions/': typeof HostSessionsIndexRoute
@@ -85,16 +112,22 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/host'
+    | '/play/$sessionId'
+    | '/screen/$sessionId'
     | '/host/'
     | '/host/quizzes/$quizId'
+    | '/host/sessions/$sessionId'
     | '/host/layouts/'
     | '/host/quizzes/'
     | '/host/sessions/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/play/$sessionId'
+    | '/screen/$sessionId'
     | '/host'
     | '/host/quizzes/$quizId'
+    | '/host/sessions/$sessionId'
     | '/host/layouts'
     | '/host/quizzes'
     | '/host/sessions'
@@ -102,8 +135,11 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/host'
+    | '/play/$sessionId'
+    | '/screen/$sessionId'
     | '/host/'
     | '/host/quizzes/$quizId'
+    | '/host/sessions/$sessionId'
     | '/host/layouts/'
     | '/host/quizzes/'
     | '/host/sessions/'
@@ -112,6 +148,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   HostRouteRoute: typeof HostRouteRouteWithChildren
+  PlaySessionIdRoute: typeof PlaySessionIdRoute
+  ScreenSessionIdRoute: typeof ScreenSessionIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -136,6 +174,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/host/'
       preLoaderRoute: typeof HostIndexRouteImport
       parentRoute: typeof HostRouteRoute
+    }
+    '/play/$sessionId': {
+      id: '/play/$sessionId'
+      path: '/play/$sessionId'
+      fullPath: '/play/$sessionId'
+      preLoaderRoute: typeof PlaySessionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/screen/$sessionId': {
+      id: '/screen/$sessionId'
+      path: '/screen/$sessionId'
+      fullPath: '/screen/$sessionId'
+      preLoaderRoute: typeof ScreenSessionIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/host/layouts/': {
       id: '/host/layouts/'
@@ -165,12 +217,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HostSessionsIndexRouteImport
       parentRoute: typeof HostRouteRoute
     }
+    '/host/sessions/$sessionId': {
+      id: '/host/sessions/$sessionId'
+      path: '/sessions/$sessionId'
+      fullPath: '/host/sessions/$sessionId'
+      preLoaderRoute: typeof HostSessionsSessionIdRouteImport
+      parentRoute: typeof HostRouteRoute
+    }
   }
 }
 
 interface HostRouteRouteChildren {
   HostIndexRoute: typeof HostIndexRoute
   HostQuizzesQuizIdRoute: typeof HostQuizzesQuizIdRoute
+  HostSessionsSessionIdRoute: typeof HostSessionsSessionIdRoute
   HostLayoutsIndexRoute: typeof HostLayoutsIndexRoute
   HostQuizzesIndexRoute: typeof HostQuizzesIndexRoute
   HostSessionsIndexRoute: typeof HostSessionsIndexRoute
@@ -179,6 +239,7 @@ interface HostRouteRouteChildren {
 const HostRouteRouteChildren: HostRouteRouteChildren = {
   HostIndexRoute: HostIndexRoute,
   HostQuizzesQuizIdRoute: HostQuizzesQuizIdRoute,
+  HostSessionsSessionIdRoute: HostSessionsSessionIdRoute,
   HostLayoutsIndexRoute: HostLayoutsIndexRoute,
   HostQuizzesIndexRoute: HostQuizzesIndexRoute,
   HostSessionsIndexRoute: HostSessionsIndexRoute,
@@ -191,6 +252,8 @@ const HostRouteRouteWithChildren = HostRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   HostRouteRoute: HostRouteRouteWithChildren,
+  PlaySessionIdRoute: PlaySessionIdRoute,
+  ScreenSessionIdRoute: ScreenSessionIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

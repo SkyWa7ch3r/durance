@@ -1,0 +1,257 @@
+import type { prisma } from "@quiz/db";
+import type { LayoutNode } from "@quiz/db/customSchemas";
+import type { SessionPhase, QuestionKind } from "@quiz/db/zod";
+import { toLayout } from "../layouts/utils";
+import { allowedFor } from "./service";
+import type { Command } from "./stateMachine";
+
+type Db = typeof prisma;
+
+export type Audience = "screen" | "player" | "host";
+
+export type PublicQuestion = {
+  id: string;
+  position: number;
+  kind: QuestionKind;
+  prompt: string;
+  points: number;
+  timeLimit: number;
+  options: { id: string; text: string }[]; // no isCorrect, ever
+  media: { id: string; mime: string } | null;
+  layout: {
+    desktop: LayoutNode;
+    mobile: LayoutNode | null;
+    desktopColumns: number;
+    mobileColumns: number;
+  } | null;
+};
+
+export type AnswerKey = {
+  correctOptionIds: string[];
+  acceptedAnswers: string[];
+};
+export type LeaderboardRow = { id: string; name: string; score: number };
+
+// Dates travel as ISO strings, because the socket carries plain JSON.
+export type SessionState = {
+  id: string;
+  quizTitle: string;
+  phase: SessionPhase;
+  showLeaderboard: boolean;
+  closesAt: string | null;
+  questionIndex: number | null;
+  questionCount: number;
+  question: PublicQuestion | null;
+  reveal: AnswerKey | null;
+  playerCount: number;
+  leaderboard: LeaderboardRow[] | null;
+  allowed: Command[] | null; // host only
+  now: string; // ISO string of the current time, for syncing timers
+};
+
+export type Me = {
+  id: string;
+  name: string;
+  answered: boolean;
+  optionIds: string[];
+  text: string | null;
+  correct: boolean | null; // only during the reveal
+  score: number | null; // only once results are revealed
+};
+
+const isRevealed = (phase: SessionPhase) =>
+  phase === "reveal" || phase === "leaderboard" || phase === "finished";
+
+async function loadLeaderboard(
+  db: Db,
+  sessionId: string,
+): Promise<LeaderboardRow[]> {
+  const [participants, answerSums, adjustSums] = await Promise.all([
+    db.participant.findMany({
+      where: { sessionId },
+      select: { id: true, name: true },
+    }),
+    db.answer.groupBy({
+      by: ["participantId"],
+      where: { participant: { sessionId } },
+      _sum: { pointsAwarded: true },
+    }),
+    db.scoreAdjustment.groupBy({
+      by: ["participantId"],
+      where: { participant: { sessionId } },
+      _sum: { delta: true },
+    }),
+  ]);
+
+  const fromAnswers = new Map(
+    answerSums.map((r) => [r.participantId, r._sum.pointsAwarded ?? 0]),
+  );
+  const fromAdjustments = new Map(
+    adjustSums.map((r) => [r.participantId, r._sum.delta ?? 0]),
+  );
+
+  return participants
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      score: (fromAnswers.get(p.id) ?? 0) + (fromAdjustments.get(p.id) ?? 0),
+    }))
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+}
+
+// Everything needed to build any audience's view, loaded once per change.
+export async function loadSession(db: Db, sessionId: string) {
+  const session = await db.session.findUnique({
+    where: { id: sessionId },
+    include: {
+      quiz: { select: { title: true } },
+      _count: { select: { participants: true } },
+    },
+  });
+  if (!session) return null;
+
+  const questions = await db.question.findMany({
+    where: { quizId: session.quizId },
+    orderBy: { position: "asc" },
+    include: {
+      options: { orderBy: { position: "asc" } },
+      acceptedAnswers: true,
+      media: true,
+      layout: true,
+    },
+  });
+
+  const showBoard =
+    session.showLeaderboard ||
+    session.phase === "leaderboard" ||
+    session.phase === "finished";
+
+  return {
+    session,
+    questions,
+    leaderboard: showBoard ? await loadLeaderboard(db, sessionId) : null,
+  };
+}
+
+export type SessionContext = NonNullable<
+  Awaited<ReturnType<typeof loadSession>>
+>;
+type Q = SessionContext["questions"][number];
+
+function publicQuestion(q: Q): PublicQuestion {
+  const layout = q.layout ? toLayout(q.layout) : null;
+  return {
+    id: q.id,
+    position: q.position,
+    kind: q.kind,
+    prompt: q.prompt,
+    points: q.points,
+    timeLimit: q.timeLimit,
+    options: q.options.map((o) => ({ id: o.id, text: o.text })),
+    media: q.media ? { id: q.media.id, mime: q.media.mime } : null,
+    layout: layout && {
+      desktop: layout.desktop,
+      mobile: layout.mobile,
+      desktopColumns: layout.desktopColumns,
+      mobileColumns: layout.mobileColumns,
+    },
+  };
+}
+
+const answerKey = (q: Q): AnswerKey => ({
+  correctOptionIds: q.options.filter((o) => o.isCorrect).map((o) => o.id),
+  acceptedAnswers: q.acceptedAnswers.map((a) => a.text),
+});
+
+export function projectState(
+  ctx: SessionContext,
+  audience: Audience,
+): SessionState {
+  const { session, questions, leaderboard } = ctx;
+  const index = questions.findIndex((q) => q.id === session.currentQuestionId);
+  const current = index === -1 ? null : questions[index];
+
+  const showsQuestion =
+    session.phase !== "lobby" &&
+    session.phase !== "leaderboard" &&
+    session.phase !== "finished";
+
+  const keyVisible =
+    audience === "host"
+      ? session.phase !== "lobby"
+      : session.phase === "reveal";
+
+  return {
+    id: session.id,
+    quizTitle: session.quiz.title,
+    phase: session.phase,
+    showLeaderboard: session.showLeaderboard,
+    closesAt: session.closesAt?.toISOString() ?? null,
+    questionIndex: index === -1 ? null : index,
+    questionCount: questions.length,
+    question: current && showsQuestion ? publicQuestion(current) : null,
+    reveal: current && keyVisible ? answerKey(current) : null,
+    playerCount: session._count.participants,
+    leaderboard,
+    allowed: audience === "host" ? allowedFor(session, questions) : null,
+    now: new Date().toISOString(),
+  };
+}
+
+export async function loadMe(
+  db: Db,
+  ctx: SessionContext,
+  participantId: string,
+): Promise<Me | null> {
+  const participant = await db.participant.findUnique({
+    where: { id: participantId },
+    select: { id: true, name: true },
+  });
+  if (!participant) return null;
+
+  const { phase, currentQuestionId } = ctx.session;
+  const answer =
+    currentQuestionId && phase !== "lobby"
+      ? await db.answer.findUnique({
+          where: {
+            participantId_questionId: {
+              participantId,
+              questionId: currentQuestionId,
+            },
+          },
+          include: { selections: true },
+        })
+      : null;
+
+  let score: number | null = null;
+  if (isRevealed(phase)) {
+    const [fromAnswers, fromAdjustments] = await Promise.all([
+      db.answer.aggregate({
+        where: { participantId },
+        _sum: { pointsAwarded: true },
+      }),
+      db.scoreAdjustment.aggregate({
+        where: { participantId },
+        _sum: { delta: true },
+      }),
+    ]);
+    score =
+      (fromAnswers._sum.pointsAwarded ?? 0) + (fromAdjustments._sum.delta ?? 0);
+  }
+
+  return {
+    id: participant.id,
+    name: participant.name,
+    answered: answer !== null,
+    optionIds: answer?.selections.map((s) => s.optionId) ?? [],
+    text: answer?.text ?? null,
+    correct: phase === "reveal" ? (answer?.isCorrect ?? null) : null,
+    score,
+  };
+}
+
+export const participantForToken = (db: Db, token: string) =>
+  db.participant.findUnique({
+    where: { token },
+    select: { id: true, sessionId: true },
+  });

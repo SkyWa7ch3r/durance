@@ -5,8 +5,6 @@ import {
   shapeOf,
   withSizes,
   stacked,
-  answerColumnsOf,
-  withAnswerColumns,
   type LayoutNode,
   type Widget,
   type Zone,

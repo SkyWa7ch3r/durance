@@ -1,0 +1,141 @@
+import { ORPCError } from "@orpc/server";
+import type { prisma } from "@quiz/db";
+import type { SessionPhase } from "@quiz/db/zod";
+import { serialised } from "./queue";
+import { allowedCommands, transition, type Command } from "./stateMachine";
+import { cancel, scheduleAt } from "./timers";
+import { gradeQuestion } from "./grading";
+import { emitChanged } from "./events";
+
+type Db = typeof prisma;
+
+export type QuestionRef = { id: string; timeLimit: number };
+
+type SessionState = {
+  phase: SessionPhase;
+  currentQuestionId: string | null;
+  showLeaderboard: boolean;
+};
+
+export type SessionPatch = {
+  phase: SessionPhase;
+  currentQuestionId?: string;
+  closesAt?: Date | null;
+  startedAt?: Date;
+  endedAt?: Date;
+  showLeaderboard?: boolean;
+};
+
+const indexOf = (questions: QuestionRef[], id: string | null) =>
+  questions.findIndex((q) => q.id === id);
+
+const isLastOf = (questions: QuestionRef[], id: string | null) => {
+  const i = indexOf(questions, id);
+  return i !== -1 && i === questions.length - 1;
+};
+
+export function allowedFor(session: SessionState, questions: QuestionRef[]) {
+  return allowedCommands(session.phase, {
+    isLastQuestion: isLastOf(questions, session.currentQuestionId),
+  });
+}
+
+export function plan(
+  session: SessionState,
+  questions: QuestionRef[],
+  command: Command,
+  now: Date,
+): { ok: true; patch: SessionPatch } | { ok: false; reason: string } {
+  if (questions.length === 0)
+    return { ok: false, reason: "This quiz has no questions" };
+
+  const index = indexOf(questions, session.currentQuestionId);
+  const isLast = isLastOf(questions, session.currentQuestionId);
+
+  const result = transition(session.phase, command, { isLastQuestion: isLast });
+  if (!result.ok) return result;
+
+  const patch: SessionPatch = { phase: result.phase };
+
+  switch (command) {
+    case "start":
+      patch.currentQuestionId = questions[0].id;
+      patch.startedAt = now;
+      break;
+    case "startTimer": {
+      if (index === -1) return { ok: false, reason: "No current question" };
+      patch.closesAt = new Date(
+        now.getTime() + questions[index].timeLimit * 1000,
+      );
+      break;
+    }
+    case "lock":
+    case "timerExpired":
+      patch.closesAt = null;
+      break;
+    case "next":
+    case "skip":
+      if (!isLast && index !== -1)
+        patch.currentQuestionId = questions[index + 1].id;
+      break;
+    case "finish":
+      patch.endedAt = now;
+      break;
+    case "toggleLeaderboard":
+      patch.showLeaderboard = !session.showLeaderboard;
+      break;
+  }
+
+  return { ok: true, patch };
+}
+
+function armTimer(db: Db, sessionId: string, closesAt: Date) {
+  scheduleAt(sessionId, closesAt, () => {
+    runCommand(db, sessionId, "timerExpired").catch(() => {
+      // already locked by the host, or the session is gone: nothing to do
+    });
+  });
+}
+
+export function runCommand(db: Db, sessionId: string, command: Command) {
+  return serialised(sessionId, async () => {
+    const session = await db.session.findUnique({ where: { id: sessionId } });
+    if (!session) throw new ORPCError("NOT_FOUND");
+
+    const questions = await db.question.findMany({
+      where: { quizId: session.quizId },
+      orderBy: { position: "asc" },
+      select: { id: true, timeLimit: true },
+    });
+
+    const planned = plan(session, questions, command, new Date());
+    if (!planned.ok)
+      throw new ORPCError("CONFLICT", { message: planned.reason });
+
+    const grading = command === "lock" || command === "timerExpired";
+    const updated = await db.$transaction(async (tx) => {
+      const next = await tx.session.update({
+        where: { id: sessionId },
+        data: planned.patch,
+      });
+      if (grading && next.currentQuestionId)
+        await gradeQuestion(tx, next.currentQuestionId);
+      return next;
+    });
+    if (command === "startTimer" && updated.closesAt)
+      armTimer(db, sessionId, updated.closesAt);
+    else if (command === "lock" || command === "timerExpired")
+      cancel(sessionId);
+    emitChanged(sessionId);
+    return { session: updated, allowed: allowedFor(updated, questions) };
+  });
+}
+
+// Call once on boot: re-arms the timer of every question that was open when the server stopped.
+export async function resumeTimers(db: Db) {
+  const open = await db.session.findMany({
+    where: { phase: "question", closesAt: { not: null } },
+    select: { id: true, closesAt: true },
+  });
+  for (const s of open) if (s.closesAt) armTimer(db, s.id, s.closesAt);
+}

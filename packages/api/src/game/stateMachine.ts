@@ -1,0 +1,111 @@
+import type { SessionPhase } from "@quiz/db/zod";
+
+export const COMMANDS = [
+  "start",
+  "startTimer",
+  "lock",
+  "timerExpired", // sent by the server's own timer, never by a client
+  "reveal",
+  "next",
+  "skip",
+  "finish",
+  "grade",
+  "adjustScore",
+  "toggleLeaderboard",
+  "mediaPlay",
+  "mediaPause",
+  "mediaRestart",
+  "openReview",
+  "closeReview",
+] as const;
+
+export type Command = (typeof COMMANDS)[number];
+
+export interface TransitionContext {
+  /** True when the current question is the last one in the quiz. */
+  isLastQuestion: boolean;
+}
+
+export type TransitionResult =
+  | { ok: true; phase: SessionPhase }
+  | { ok: false; reason: string };
+
+// Valid in every phase, never changes it.
+const ANY_PHASE: readonly Command[] = ["adjustScore", "toggleLeaderboard"];
+
+// Valid only in certain phases, never changes them.
+const OVERLAYS: Partial<Record<SessionPhase, readonly Command[]>> = {
+  preview: [
+    "mediaPlay",
+    "mediaPause",
+    "mediaRestart",
+    "openReview",
+    "closeReview",
+  ],
+  question: ["mediaPlay", "mediaPause", "mediaRestart"],
+  locked: ["grade"],
+  reveal: ["openReview", "closeReview"],
+  leaderboard: ["openReview", "closeReview"],
+};
+
+// Moves the session to a different phase (or to the next question's preview).
+function phaseChange(
+  phase: SessionPhase,
+  command: Command,
+  ctx: TransitionContext,
+): SessionPhase | null {
+  const afterQuestion: SessionPhase = ctx.isLastQuestion
+    ? "leaderboard"
+    : "preview";
+
+  switch (phase) {
+    case "lobby":
+      return command === "start" ? "preview" : null;
+    case "preview":
+      if (command === "startTimer") return "question";
+      if (command === "skip") return afterQuestion;
+      return null;
+    case "question":
+      return command === "lock" || command === "timerExpired" ? "locked" : null;
+    case "locked":
+      return command === "reveal" ? "reveal" : null;
+    case "reveal":
+      return command === "next" ? afterQuestion : null;
+    case "leaderboard":
+      return command === "finish" ? "finished" : null;
+    case "finished":
+      return null;
+  }
+}
+
+export function transition(
+  phase: SessionPhase,
+  command: Command,
+  ctx: TransitionContext,
+): TransitionResult {
+  const next = phaseChange(phase, command, ctx);
+  if (next) return { ok: true, phase: next };
+
+  if (ANY_PHASE.includes(command) || OVERLAYS[phase]?.includes(command)) {
+    return { ok: true, phase };
+  }
+
+  return {
+    ok: false,
+    reason: `"${command}" is not allowed in phase "${phase}"`,
+  };
+}
+
+/**
+ * The commands a host may send right now. The server includes this in the
+ * host's state, so the host panel enables buttons from the server's answer
+ * instead of re-implementing the rules.
+ */
+export function allowedCommands(
+  phase: SessionPhase,
+  ctx: TransitionContext,
+): Command[] {
+  return COMMANDS.filter(
+    (c) => c !== "timerExpired" && transition(phase, c, ctx).ok,
+  );
+}

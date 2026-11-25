@@ -29,6 +29,9 @@ dist-ssr
 **/*/.claude
 **/*/.agents
 **/*/.windsurf
+.claude
+.agents
+.agent
 
 # Types
 !packages/types/src/generated
