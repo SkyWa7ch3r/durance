@@ -39,9 +39,25 @@ const readQuiz = protectedBase
 
 // admin
 const readQuizzes = protectedBase
-  .output(z.array(QuizSchema))
-  .handler(async (req) =>
-    req.context.prisma.quiz.findMany({ orderBy: { createdAt: "desc" } }),
+  .output(
+    z.array(
+      QuizSchema.extend({
+        questionCount: z.number().int(),
+        categoryCount: z.number().int(),
+      }),
+    ),
+  )
+  .handler(async ({ context: { prisma } }) =>
+    (
+      await prisma.quiz.findMany({
+        orderBy: { createdAt: "desc" },
+        include: { _count: { select: { questions: true, categories: true } } },
+      })
+    ).map(({ _count, ...quiz }) => ({
+      ...quiz,
+      questionCount: _count.questions,
+      categoryCount: _count.categories,
+    })),
   );
 
 // admin

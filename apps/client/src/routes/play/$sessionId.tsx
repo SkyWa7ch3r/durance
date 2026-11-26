@@ -1,15 +1,23 @@
 import { useEffect, useState, type ReactNode, type SubmitEvent } from "react";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { ORPCError } from "@orpc/client";
+import type { Me, SessionState } from "@quiz/api";
 import { DEFAULT_PARTICIPANT_TREE, type Widget } from "@quiz/db/customSchemas";
 import { stacked } from "../../lib/layout";
-import { AnswerGrid, LayoutView, MediaView } from "../../lib/quizView";
-import { useSession } from "../../lib/useSession";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { api } from "../../lib/orpc";
-import { ORPCError } from "@orpc/client";
-import { useMinWidth } from "../../lib/useMinWidth";
+import { AnswerGrid, isTrueFalse, LayoutView } from "../../lib/quizView";
 import { NameEditor } from "../../lib/NameEditor";
+import { useMinWidth } from "../../lib/useMinWidth";
+import { useSession } from "../../lib/useSession";
+import { api } from "../../lib/orpc";
 
 const tokenKey = (sessionId: string) => `quiz:token:${sessionId}`;
+
+const EVENT_LABEL = new Date().toLocaleString("en-AU", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Australia/Perth",
+});
+const NAME_MAX = 40;
 
 export const Route = createFileRoute("/play/$sessionId")({
   loader: async ({ params }) => {
@@ -37,6 +45,76 @@ export const Route = createFileRoute("/play/$sessionId")({
   },
   component: Play,
 });
+
+// ---------- small shared pieces ----------
+
+const ICONS = {
+  lock: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  monitor: "M3 5h18v11H3zM8 20h8M12 16v4",
+  cross: "M6 6l12 12M18 6L6 18",
+} as const;
+
+function Icon({
+  name,
+  className = "size-5",
+}: {
+  name: keyof typeof ICONS;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+const ordinal = (n: number) => {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+};
+
+function Shell({
+  title,
+  right,
+  children,
+}: {
+  title: string;
+  right?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex h-dvh flex-col bg-quiz-dark text-white">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-quiz-line p-5">
+        <div className="truncate text-lg font-bold">{title}</div>
+        {right && (
+          <div className="shrink-0 text-sm text-quiz-muted">{right}</div>
+        )}
+      </header>
+      <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const Notice = ({ children }: { children: ReactNode }) => (
+  <div className="grid flex-1 place-items-center p-8 text-center text-xl text-quiz-muted">
+    {children}
+  </div>
+);
+
+// ---------- joining ----------
 
 function Play() {
   const { session, participant } = Route.useLoaderData();
@@ -69,59 +147,77 @@ function Play() {
 
   if (session.phase === "finished") {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-2 p-6">
-        <h1 className="text-2xl font-bold">{session.quizTitle}</h1>
-        <p className="text-neutral-500">This quiz has finished.</p>
-      </main>
+      <Shell title={session.quizTitle} right={EVENT_LABEL}>
+        <Notice>This quiz has finished.</Notice>
+      </Shell>
     );
   }
 
   if (session.mode === "team") {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-2 p-6">
-        <h1 className="text-2xl font-bold">{session.quizTitle}</h1>
-        <p className="text-neutral-500">Team sessions aren't supported yet.</p>
-      </main>
+      <Shell title={session.quizTitle} right={EVENT_LABEL}>
+        <Notice>Team sessions aren't supported yet.</Notice>
+      </Shell>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">
-      <h1 className="text-2xl font-bold">{session.quizTitle}</h1>
-      <form onSubmit={onSubmit} className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1">
-          Your name
+    <Shell title={session.quizTitle} right={EVENT_LABEL}>
+      <form
+        onSubmit={onSubmit}
+        className="flex flex-1 flex-col gap-7 px-5 pt-10 pb-6"
+      >
+        <div className="flex flex-col gap-3">
+          <div className="text-[13px] font-bold uppercase tracking-[0.08em] text-quiz-sky">
+            Join the quiz
+          </div>
+          <h1 className="text-4xl leading-[1.08] font-bold tracking-tight">
+            What is your name?
+          </h1>
+        </div>
+
+        <div className="flex flex-col gap-2.5">
+          <label htmlFor="name" className="font-semibold">
+            Your name
+          </label>
           <input
-            className="rounded border px-3 py-3 text-lg"
+            id="name"
+            className="h-16 rounded-2xl border-2 border-white/35 bg-quiz-panel px-5 text-[22px] font-medium text-white placeholder:text-quiz-muted focus:border-quiz-sky"
             value={name}
-            maxLength={40}
+            maxLength={NAME_MAX}
             autoComplete="off"
             onChange={(e) => setName(e.target.value)}
           />
-        </label>
-        {error && <p className="text-red-600">{error}</p>}
+          <div className="flex justify-between gap-4 text-sm text-quiz-muted">
+            <span>Shown on the big screen and leaderboard.</span>
+            <span className="tabular-nums">
+              {name.length} / {NAME_MAX}
+            </span>
+          </div>
+          {error && (
+            <p role="alert" className="text-red-300">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <div className="flex-1" />
         <button
           type="submit"
-          className="rounded border px-3 py-3 text-lg"
+          className="h-17 rounded-[18px] bg-quiz-blue text-[22px] font-bold text-white disabled:bg-white/12 disabled:text-quiz-muted"
           disabled={busy || !name.trim()}
         >
-          Join
+          Join quiz
         </button>
       </form>
-    </main>
+    </Shell>
   );
 }
+
+// ---------- the live game ----------
 
 const sameSet = (a: string[], b: string[]) =>
   a.length === b.length && a.every((x) => b.includes(x));
-
-function Centered({ children }: { children: ReactNode }) {
-  return (
-    <main className="mx-auto grid min-h-dvh max-w-md place-items-center p-6 text-center">
-      {children}
-    </main>
-  );
-}
 
 function PlayerGame({
   sessionId,
@@ -138,6 +234,7 @@ function PlayerGame({
   const wide = useMinWidth(1024);
   const [picked, setPicked] = useState<string[]>([]);
   const [typed, setTyped] = useState("");
+  const [changing, setChanging] = useState(false); // "Change answer" was pressed on a typed answer
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -148,6 +245,7 @@ function PlayerGame({
   useEffect(() => {
     setPicked(me?.optionIds ?? []);
     setTyped(me?.text ?? "");
+    setChanging(false);
     setError(null);
   }, [serverKey]);
 
@@ -156,6 +254,7 @@ function PlayerGame({
     setSending(true);
     try {
       await api.participant.submitAnswer({ token, ...body });
+      setChanging(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
@@ -163,26 +262,21 @@ function PlayerGame({
     }
   }
 
-  if (!state)
-    return <Centered>{connected ? "Loading…" : "Connecting…"}</Centered>;
+  if (!state) {
+    return (
+      <div className="grid h-dvh place-items-center bg-quiz-dark text-xl text-quiz-muted">
+        {connected ? "Loading…" : "Connecting…"}
+      </div>
+    );
+  }
 
   if (state.phase === "lobby") {
     return (
-      <Centered>
-        <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-bold">{state.quizTitle}</h1>
-          <p>
-            You're in as <strong>{me?.name}</strong>.
-          </p>
-          <NameEditor
-            current={me?.name ?? ""}
-            save={(name) => api.participant.rename({ token, name })}
-          />
-          <p className="text-neutral-500">
-            Waiting for the host to start… ({state.playerCount} joined)
-          </p>
-        </div>
-      </Centered>
+      <Lobby
+        state={state}
+        me={me}
+        onRename={(name) => api.participant.rename({ token, name })}
+      />
     );
   }
 
@@ -191,62 +285,42 @@ function PlayerGame({
     state.phase === "standings" ||
     state.phase === "leaderboard" ||
     state.phase === "finished";
-  if (showBoard && state.leaderboard) {
-    const rank = state.leaderboard.findIndex((r) => r.id === me?.id) + 1;
-    return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-6">
-        <h1 className="text-2xl font-bold">
-          {state.phase === "finished"
-            ? "Final scores"
-            : state.phase === "standings" && state.round
-              ? `Standings after ${state.round.name}`
-              : "Leaderboard"}
-        </h1>
-        {rank > 0 && (
-          <p>
-            You're {rank} of {state.leaderboard.length}
-          </p>
-        )}
-        <ol className="flex flex-col gap-1">
-          {state.leaderboard.map((r, i) => (
-            <li
-              key={r.id}
-              className={`flex justify-between rounded border px-3 py-2 ${r.id === me?.id ? "border-2 font-bold" : ""}`}
-            >
-              <span>
-                {i + 1}. {r.name}
-              </span>
-              <span>{r.score}</span>
-            </li>
-          ))}
-        </ol>
-      </main>
-    );
-  }
+  if (showBoard && state.leaderboard) return <Board state={state} me={me} />;
+
   if (state.phase === "category" && state.round) {
     const { name, number, count, questionCount } = state.round;
     return (
-      <Centered>
-        <div className="flex flex-col gap-2">
-          {count > 1 && (
-            <p className="text-neutral-500">
-              Category {number} of {count}
-            </p>
-          )}
-          <h1 className="text-3xl font-bold">{name}</h1>
-          <p className="text-neutral-500">
+      <Shell title={state.quizTitle} right={me?.name}>
+        <div className="flex flex-1 flex-col justify-center gap-4 px-5 text-center">
+          <div className="text-[13px] font-bold uppercase tracking-[0.08em] text-quiz-sky">
+            Round {number}
+            {count > 1 && ` of ${count}`}
+          </div>
+          <h1 className="text-5xl leading-[1.05] font-bold tracking-tight">
+            {name}
+          </h1>
+          <p className="text-lg text-quiz-muted">
             {questionCount} {questionCount === 1 ? "question" : "questions"}
           </p>
         </div>
-      </Centered>
+      </Shell>
     );
   }
-  if (!q) return <Centered>…</Centered>;
+
+  if (!q) {
+    return (
+      <div className="grid h-dvh place-items-center bg-quiz-dark text-xl text-quiz-muted">
+        …
+      </div>
+    );
+  }
 
   const open = state.phase === "question";
+  const number = (state.questionIndex ?? 0) + 1;
+  const trueFalse = isTrueFalse(q.options);
   const layout = q.layout;
-  const participant = layout?.participant ?? DEFAULT_PARTICIPANT_TREE;
-  const tree = wide ? participant : stacked(participant);
+  const participantTree = layout?.participant ?? DEFAULT_PARTICIPANT_TREE;
+  const tree = wide ? participantTree : stacked(participantTree);
   const columns = wide
     ? (layout?.participantColumns ?? 1)
     : (layout?.mobileColumns ?? 1);
@@ -256,10 +330,9 @@ function PlayerGame({
     (q.kind === "text"
       ? (me.text ?? "") === typed.trim()
       : sameSet(picked, me.optionIds));
-
-  const needsSubmit = open && q.kind !== "single"; // single choice sends on tap
+  const sent = saved && !changing; // a typed answer stays locked until "Change answer"
   const canSubmit =
-    needsSubmit &&
+    open &&
     !sending &&
     !saved &&
     (q.kind === "text" ? typed.trim() !== "" : picked.length > 0);
@@ -268,7 +341,7 @@ function PlayerGame({
     if (!q) return;
     if (q.kind === "single") {
       setPicked([id]);
-      submit({ optionIds: [id] });
+      void submit({ optionIds: [id] });
     } else {
       setPicked((p) =>
         p.includes(id) ? p.filter((x) => x !== id) : [...p, id],
@@ -276,111 +349,452 @@ function PlayerGame({
     }
   }
 
+  const eyebrow =
+    q.kind === "text"
+      ? "Type your answer"
+      : trueFalse
+        ? "True or false"
+        : `Question ${number}`;
+  const mediaHint = !q.media
+    ? null
+    : q.media.kind === "audio"
+      ? "Listen on the main screen"
+      : q.media.kind === "image"
+        ? "Look at the main screen"
+        : "Watch the video on the main screen";
+
   function renderWidget(widget: Widget) {
-    if (!q) return null;
     switch (widget) {
       case "question":
-        return <p className="text-xl font-semibold">{q.prompt}</p>;
+        return (
+          <div className="flex h-full flex-col justify-start gap-3 overflow-auto py-4 md:justify-center">
+            <div className="text-[13px] font-semibold uppercase tracking-[0.08em] text-quiz-sky">
+              {eyebrow}
+            </div>
+            <h1 className="text-[30px] leading-[1.12] font-semibold tracking-tight md:text-5xl">
+              {q?.prompt}
+            </h1>
+            {q?.kind === "multiple" && (
+              <div className="text-sm text-quiz-muted">
+                Pick every answer that applies, then press Submit.
+              </div>
+            )}
+            {mediaHint && (
+              <div className="flex items-center gap-2 text-sm text-quiz-muted">
+                <Icon name="monitor" className="size-4" />
+                <span>{mediaHint}</span>
+              </div>
+            )}
+          </div>
+        );
       case "media":
-        return <MediaView media={q.media} />;
+        return null; // media plays on the projector only
       case "answers":
+        if (!q) return null;
         if (q.kind === "text") {
+          const revealed = !!state?.reveal;
           return (
-            <form
-              className="flex flex-col gap-2"
-              onSubmit={(e: SubmitEvent<HTMLFormElement>) => {
-                e.preventDefault();
-                if (canSubmit) submit({ text: typed });
-              }}
-            >
-              <input
-                className="rounded border px-3 py-3 text-lg"
-                value={typed}
-                disabled={!open}
-                maxLength={200}
-                onChange={(e) => setTyped(e.target.value)}
-              />
+            <div className="flex h-full flex-col justify-end gap-4 overflow-auto pb-4">
               {state?.reveal && (
-                <p className="text-sm">
-                  Accepted: {state.reveal.acceptedAnswers.join(" · ")}
-                </p>
+                <div className="flex flex-col gap-2">
+                  <div className="text-[13px] font-semibold tracking-[0.08em] text-quiz-sky uppercase">
+                    Accepted answers
+                  </div>
+                  {state.reveal.acceptedAnswers.map((a) => (
+                    <div
+                      key={a}
+                      className="rounded-[18px] bg-quiz-sky px-4 py-3 text-xl font-semibold text-quiz-dark"
+                    >
+                      {a}
+                    </div>
+                  ))}
+                </div>
               )}
-            </form>
+              <form
+                className="flex flex-col gap-3"
+                onSubmit={(e: SubmitEvent<HTMLFormElement>) => {
+                  e.preventDefault();
+                  if (canSubmit) void submit({ text: typed });
+                }}
+              >
+                <label htmlFor="typed-answer" className="font-semibold">
+                  Your answer
+                </label>
+                <input
+                  id="typed-answer"
+                  className={`h-16 rounded-2xl border-2 bg-quiz-panel px-5 text-[22px] font-medium text-white focus:border-quiz-sky disabled:opacity-60 ${
+                    revealed && me?.correct
+                      ? "border-quiz-sky"
+                      : "border-white/35"
+                  }`}
+                  value={typed}
+                  disabled={!open || sent}
+                  maxLength={200}
+                  autoComplete="off"
+                  onChange={(e) => setTyped(e.target.value)}
+                />
+                {open &&
+                  (sent ? (
+                    <button
+                      type="button"
+                      className="h-17 rounded-[18px] border-2 border-white/40 text-[22px] font-bold"
+                      onClick={() => setChanging(true)}
+                    >
+                      Change answer
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      className="h-17 rounded-[18px] bg-quiz-blue text-[22px] font-bold text-white disabled:bg-white/12 disabled:text-quiz-muted"
+                      disabled={!canSubmit}
+                    >
+                      Submit answer
+                    </button>
+                  ))}
+              </form>
+            </div>
           );
         }
         return (
-          <div className="flex h-full flex-col gap-2">
-            <div className="min-h-0 flex-1">
-              <AnswerGrid
-                options={q.options}
-                columns={columns}
-                selectedIds={picked}
-                correctIds={state?.reveal?.correctOptionIds}
-                onPick={open ? pick : undefined}
-              />
-            </div>
-          </div>
+          <AnswerGrid
+            options={q.options}
+            columns={columns}
+            compact={!wide}
+            selectedIds={picked}
+            correctIds={state?.reveal?.correctOptionIds}
+            onPick={open ? pick : undefined}
+          />
         );
     }
   }
 
-  const timer = secondsLeft !== null ? `${secondsLeft}s · ` : "";
-  const score = me?.score != null ? ` · Score ${me.score}` : "";
-  let status: string;
+  const locked = (
+    <span className="flex items-center gap-2.5 font-semibold text-white">
+      <Icon name="lock" />
+      Answer locked in. Waiting for the reveal.
+    </span>
+  );
+
+  let status: ReactNode;
   switch (state.phase) {
     case "preview":
-      status = "Get ready…";
+      status = "Get ready. The timer starts soon.";
       break;
     case "question":
-      status = `${timer}${saved ? "Answer saved ✓" : "Not answered yet"}`;
+      status = (q.kind === "text" ? sent : saved)
+        ? locked
+        : q.kind === "text"
+          ? "You can change your answer until time is up."
+          : "Tap an answer. You can change it until time is up.";
       break;
     case "locked":
-      status = me?.answered
-        ? "Answers closed · yours is in"
-        : "Answers closed · you didn't answer";
+      status = me?.answered ? locked : "Answers closed. You didn't answer.";
       break;
     default: // reveal
-      status =
-        (me?.correct
-          ? `Correct! +${q.points}`
-          : me?.answered
-            ? "Not this time"
-            : "No answer") + score;
+      status = "Waiting for the host to continue.";
   }
 
+  const timerShown = state.phase === "preview" || state.phase === "question";
+  const seconds =
+    state.phase === "question" ? (secondsLeft ?? q.timeLimit) : q.timeLimit;
+
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
-      <header className="flex shrink-0 justify-between border-b px-4 py-2 text-sm">
-        <span>
-          {me?.name}
-          {!connected && " · reconnecting…"}
-        </span>
-        <span>
-          {state.round && `${state.round.name} · `}
-          {(state.questionIndex ?? 0) + 1} / {state.questionCount}
-        </span>
+    <div className="flex h-dvh flex-col overflow-hidden bg-quiz-dark text-white">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-quiz-line px-5 pt-5 pb-4">
+        <div className="min-w-0">
+          <div className="truncate text-lg font-bold">{state.quizTitle}</div>
+          <div className="truncate text-sm text-quiz-muted">
+            {me?.name}
+            {!connected && " · reconnecting…"}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          {state.round && (
+            <span className="max-w-32 truncate rounded-full bg-quiz-blue px-3 py-1 text-xs font-semibold uppercase tracking-[0.04em]">
+              {state.round.name}
+            </span>
+          )}
+          <span className="text-sm text-quiz-muted tabular-nums">
+            {number} / {state.questionCount}
+          </span>
+        </div>
       </header>
-      <div className="min-h-0 flex-1">
-        <LayoutView node={tree} renderWidget={renderWidget} />
+
+      {timerShown && (
+        <div className="flex shrink-0 items-center gap-3 px-5 pt-4">
+          <div className="h-2 flex-1 rounded bg-white/16">
+            <div
+              className="h-2 rounded bg-quiz-sky transition-[width] duration-1000 ease-linear"
+              style={{
+                width: `${Math.min(100, (seconds / q.timeLimit) * 100)}%`,
+              }}
+            />
+          </div>
+          <div className="w-10 text-right text-lg font-bold tabular-nums">
+            {seconds}s
+          </div>
+        </div>
+      )}
+
+      {state.phase === "reveal" && (
+        <ResultBanner me={me} points={q.points} typed={q.kind === "text"} />
+      )}
+
+      <div className="min-h-0 flex-1 px-5 pt-2">
+        <LayoutView node={tree} renderWidget={renderWidget} bare gap="gap-3" />
       </div>
-      <footer className="shrink-0 border-t px-4 py-3 text-center">
-        {error && <p className="text-red-600">{error}</p>}
-        {needsSubmit && (
+
+      <footer className="flex min-h-18 shrink-0 flex-col items-center justify-center gap-3 px-5 py-3 text-[15px] text-quiz-muted">
+        {error && (
+          <p role="alert" className="text-red-300">
+            {error}
+          </p>
+        )}
+        {open && q.kind === "multiple" && (
           <button
             type="button"
-            className="mb-2 w-full rounded border px-3 py-3 text-lg"
+            className="h-17 w-full rounded-[18px] bg-quiz-blue text-[22px] font-bold text-white disabled:bg-white/12 disabled:text-quiz-muted"
             disabled={!canSubmit}
-            onClick={() =>
-              submit(
-                q.kind === "text" ? { text: typed } : { optionIds: picked },
-              )
-            }
+            onClick={() => void submit({ optionIds: picked })}
           >
             {saved ? "Saved ✓" : "Submit answer"}
           </button>
         )}
-        <p className="font-semibold">{status}</p>
+        <div className="text-center">{status}</div>
       </footer>
+    </div>
+  );
+}
+
+// ---------- lobby ----------
+
+function Lobby({
+  state,
+  me,
+  onRename,
+}: {
+  state: SessionState;
+  me: Me | null;
+  onRename: (name: string) => Promise<unknown>;
+}) {
+  const shown = state.players.slice(0, 24);
+  const more = state.playerCount - shown.length;
+
+  return (
+    <Shell title={state.quizTitle} right={EVENT_LABEL}>
+      <div className="flex min-h-0 flex-1 flex-col gap-8 px-5 pt-10 pb-6">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <div className="grid size-18 place-items-center rounded-full bg-quiz-blue">
+            <Icon name="check" className="size-9" />
+          </div>
+          <div className="text-[13px] font-bold uppercase tracking-[0.08em] text-quiz-sky">
+            You are in
+          </div>
+          <h1 className="text-[40px] leading-[1.08] font-bold tracking-tight wrap-break-word">
+            {me?.name}
+          </h1>
+          <div className="flex items-center gap-3 text-lg text-white/80">
+            <span>Waiting for the host to start</span>
+            <span aria-hidden="true" className="flex gap-1.5">
+              <span className="size-2 animate-pulse rounded-full bg-quiz-sky" />
+              <span className="size-2 animate-pulse rounded-full bg-quiz-sky/60 [animation-delay:200ms]" />
+              <span className="size-2 animate-pulse rounded-full bg-quiz-sky/30 [animation-delay:400ms]" />
+            </span>
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden rounded-card border border-quiz-line bg-quiz-panel p-5">
+          <div className="font-bold tabular-nums">
+            {state.playerCount} {state.playerCount === 1 ? "player" : "players"}{" "}
+            in
+          </div>
+          <div className="flex flex-wrap content-start gap-2.5 overflow-hidden">
+            {shown.map((name, i) => (
+              <div
+                key={`${i}-${name}`}
+                className={`flex h-10 items-center rounded-full px-4 font-medium ${
+                  name === me?.name ? "bg-quiz-blue" : "bg-white/10"
+                }`}
+              >
+                {name}
+              </div>
+            ))}
+            {more > 0 && (
+              <div className="flex h-10 items-center px-1.5 text-quiz-muted">
+                + {more} more
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col items-center gap-1 text-center text-sm text-quiz-muted">
+          <span>Keep this page open. The quiz starts on its own.</span>
+          <NameEditor
+            current={me?.name ?? ""}
+            save={onRename}
+            variant="phone"
+          />
+        </div>
+      </div>
+    </Shell>
+  );
+}
+
+// ---------- leaderboard ----------
+
+function Board({ state, me }: { state: SessionState; me: Me | null }) {
+  const rows = state.leaderboard ?? [];
+  const index = rows.findIndex((r) => r.id === me?.id);
+  const mine = index >= 0 ? rows[index] : null;
+  const rank = index + 1;
+  const gap = mine && index > 0 ? rows[index - 1].score - mine.score : 0;
+
+  const standings = state.phase === "standings" && !!state.round;
+  const right =
+    state.phase === "finished"
+      ? "Final scores"
+      : standings && state.round
+        ? `After round ${state.round.number} of ${state.round.count}`
+        : "Leaderboard";
+  const next =
+    standings && state.round ? state.rounds[state.round.number] : undefined;
+
+  return (
+    <div className="flex h-dvh flex-col bg-quiz-dark text-white">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-quiz-line px-5 pt-5 pb-4">
+        <div className="min-w-0">
+          <div className="truncate text-lg font-bold">{state.quizTitle}</div>
+          <div className="truncate text-sm text-quiz-muted">{me?.name}</div>
+        </div>
+        <div className="shrink-0 text-sm text-quiz-muted">{right}</div>
+      </header>
+
+      <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col">
+        {mine && (
+          <div className="mx-5 mt-5 flex items-center justify-between gap-4 rounded-[24px] bg-quiz-blue p-5">
+            <div className="flex flex-col gap-1">
+              <div className="text-[13px] font-bold uppercase tracking-[0.08em]">
+                Your rank
+              </div>
+              <div className="flex items-baseline gap-1.5 leading-none">
+                <span className="text-[64px] font-extrabold tracking-tighter">
+                  {rank}
+                </span>
+                <span className="text-[28px] font-bold">
+                  {ordinal(rank).slice(String(rank).length)}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-col items-end gap-1.5 text-right">
+              <div className="text-[28px] font-bold tabular-nums">
+                {mine.score} {mine.score === 1 ? "point" : "points"}
+              </div>
+              <div className="text-[15px]">
+                {rank === 1
+                  ? "You're in the lead"
+                  : gap > 0
+                    ? `${gap} ${gap === 1 ? "point" : "points"} behind ${ordinal(rank - 1)}`
+                    : `Level with ${ordinal(rank - 1)}`}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <ol className="mt-5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-5 pb-2">
+          {rows.map((r, i) => {
+            const own = r.id === me?.id;
+            return (
+              <li
+                key={r.id}
+                className={`flex h-13 shrink-0 items-center gap-3.5 rounded-[14px] border px-4 ${
+                  own
+                    ? "border-transparent bg-quiz-blue"
+                    : "border-quiz-line bg-quiz-panel"
+                }`}
+              >
+                <div
+                  className={`w-6 shrink-0 text-lg font-extrabold tabular-nums ${
+                    own
+                      ? "text-white"
+                      : i < 3
+                        ? "text-quiz-sky"
+                        : "text-quiz-muted"
+                  }`}
+                >
+                  {i + 1}
+                </div>
+                <div className="min-w-0 flex-1 truncate text-lg font-semibold">
+                  {r.name}
+                </div>
+                <div className="shrink-0 text-[17px] font-bold tabular-nums">
+                  {r.score}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+
+        {next && (
+          <div className="flex h-16 shrink-0 items-center justify-center text-[15px] text-quiz-muted">
+            Next round:{" "}
+            <span className="ml-1.5 font-semibold text-white">{next}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ResultBanner({
+  me,
+  points,
+  typed,
+}: {
+  me: Me | null;
+  points: number;
+  typed: boolean;
+}) {
+  const right = me?.correct === true;
+  const answered = !!me?.answered;
+
+  return (
+    <div
+      role="status"
+      className={`mx-5 mt-4 flex shrink-0 animate-pop items-center gap-4 rounded-[20px] p-4 ${
+        right ? "bg-quiz-sky text-quiz-dark" : "bg-white/10 text-white"
+      }`}
+    >
+      <span
+        className={`grid size-12 shrink-0 place-items-center rounded-full ${
+          right ? "bg-quiz-blue text-white" : "bg-white/15"
+        }`}
+      >
+        <Icon name={right ? "check" : "cross"} className="size-7" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="text-[26px] leading-none font-extrabold">
+          {right ? "Correct!" : answered ? "Not this time" : "No answer"}
+        </div>
+        <div className={`mt-1 text-[15px] ${right ? "" : "text-quiz-muted"}`}>
+          {right
+            ? `+${points} ${points === 1 ? "point" : "points"}`
+            : answered
+              ? typed
+                ? "The accepted answers are below."
+                : "The right answer is highlighted."
+              : "You didn't answer in time."}
+        </div>
+      </div>
+      {me?.score != null && (
+        <div className="shrink-0 text-right">
+          <div className="text-[12px] font-bold tracking-[0.08em] uppercase opacity-70">
+            Score
+          </div>
+          <div className="text-[28px] leading-none font-extrabold tabular-nums">
+            {me.score}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

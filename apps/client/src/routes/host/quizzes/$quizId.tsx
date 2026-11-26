@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
 import { DragDropProvider, useDroppable } from "@dnd-kit/react";
 import type {
   DragEndEvent,
@@ -8,14 +13,15 @@ import type {
 } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { move } from "@dnd-kit/helpers";
-import type { QuestionKind } from "@quiz/db/zod";
-import { api } from "../../../lib/orpc";
 import {
   DEFAULT_PARTICIPANT_TREE,
   type LayoutNode,
+  type Widget,
 } from "@quiz/db/customSchemas";
-import { presets, stacked, type Widget } from "../../../lib/layout";
+import type { QuestionKind } from "@quiz/db/zod";
+import { presets, stacked } from "../../../lib/layout";
 import { AnswerGrid, LayoutView } from "../../../lib/quizView";
+import { api } from "../../../lib/orpc";
 
 export const Route = createFileRoute("/host/quizzes/$quizId")({
   loader: async ({ params }) => {
@@ -40,10 +46,26 @@ const blankOptions = (): Option[] => [
 ];
 
 const splitIds = (joined: string) => (joined ? joined.split(",") : []);
+const KIND_LABEL: Record<QuestionKind, string> = {
+  single: "single choice",
+  multiple: "multiple choice",
+  text: "typed answer",
+};
+
+function Grip() {
+  return (
+    <svg viewBox="0 0 16 16" className="size-4 fill-current" aria-hidden="true">
+      {[3, 8, 13].map((y) =>
+        [5, 11].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.4" />),
+      )}
+    </svg>
+  );
+}
 
 function QuizEditor() {
   const { quiz, layouts, media, categories } = Route.useLoaderData();
   const router = useRouter();
+  const navigate = useNavigate();
 
   // "" is the uncategorised bucket. null means nothing has been picked yet, so the first category shows.
   const uncategorisedCount = quiz.questions.filter((q) => !q.categoryId).length;
@@ -56,6 +78,7 @@ function QuizEditor() {
       ? picked
       : (categories[0]?.id ?? "");
   const selectedCategory = categories.find((c) => c.id === selected);
+  const selectedName = selectedCategory?.name ?? "Uncategorised";
 
   const questionsById = new Map(quiz.questions.map((q) => [q.id, q]));
   const inSelected = quiz.questions.filter(
@@ -85,6 +108,7 @@ function QuizEditor() {
   const [listError, setListError] = useState<string | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [newCategory, setNewCategory] = useState("");
+  const [starting, setStarting] = useState(false);
 
   // ---- the question editor ----
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -101,12 +125,13 @@ function QuizEditor() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // ---- the layout preview ----
   const layout = layouts.find((l) => l.id === layoutId);
   const mediaItem = media.find((m) => m.id === mediaId);
   const participantTree = layout?.participant ?? DEFAULT_PARTICIPANT_TREE;
   // The same rule the live projector uses: no media means the participant arrangement
   const projectorTree = mediaItem
-    ? (layout?.projector ?? presets["Three columns"])
+    ? (layout?.projector ?? presets["Default"])
     : participantTree;
   const projectorColumns = mediaItem
     ? (layout?.projectorColumns ?? 1)
@@ -261,6 +286,34 @@ function QuizEditor() {
     }
   }
 
+  async function deleteQuestion() {
+    if (!editing || !confirm("Delete this question? This can't be undone."))
+      return;
+    setError(null);
+    try {
+      await api.question.delete({ id: editing.id });
+      resetForm();
+      await router.invalidate();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
+    }
+  }
+
+  async function startSession() {
+    setListError(null);
+    setStarting(true);
+    try {
+      const session = await api.session.create({ quizId: quiz.id });
+      await navigate({
+        to: "/host/sessions/$sessionId",
+        params: { sessionId: session.id },
+      });
+    } catch (e) {
+      setListError(e instanceof Error ? e.message : "Something went wrong");
+      setStarting(false);
+    }
+  }
+
   async function addCategory(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setCategoryError(null);
@@ -363,27 +416,46 @@ function QuizEditor() {
   }
 
   return (
-    <section className="flex flex-col gap-6">
-      <header>
-        <h1 className="text-2xl font-bold">{quiz.title}</h1>
-        <p className="text-neutral-500">
-          {quiz.status} · {quiz.questions.length} questions
-        </p>
-      </header>
+    <section className="flex h-[calc(100dvh-92px)] min-h-[640px] flex-col gap-4">
+      <div className="flex shrink-0 items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="truncate text-[30px] font-extrabold">{quiz.title}</h1>
+          <div className="text-[15px] text-quiz-muted">
+            {quiz.questions.length}{" "}
+            {quiz.questions.length === 1 ? "question" : "questions"} ·{" "}
+            {categories.length}{" "}
+            {categories.length === 1 ? "category" : "categories"}
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-3">
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={starting || quiz.questions.length === 0}
+            onClick={startSession}
+          >
+            Start a session
+          </button>
+          <Link to="/host/quizzes" className="btn btn-outline">
+            Back to quizzes
+          </Link>
+        </div>
+      </div>
 
       <DragDropProvider
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}
       >
-        <div className="grid items-start gap-6 lg:grid-cols-[24rem_1fr]">
-          <div className="flex flex-col gap-6">
+        <div className="flex min-h-0 flex-1 gap-4">
+          <div className="flex min-h-0 w-[380px] shrink-0 flex-col gap-4">
             {/* categories */}
-            <div className="flex flex-col gap-3 rounded border p-4">
-              <h2 className="text-lg font-semibold">Categories</h2>
-              <form onSubmit={addCategory} className="flex gap-2">
+            <section className="card flex h-[340px] shrink-0 flex-col gap-3.5 p-5">
+              <h2 className="text-[22px] font-bold">Categories</h2>
+              <form onSubmit={addCategory} className="flex shrink-0 gap-2">
                 <input
-                  className="min-w-0 flex-1 rounded border px-3 py-2"
+                  aria-label="New category"
+                  className="field h-12 min-w-0 flex-1 bg-quiz-dark text-base"
                   placeholder="New category"
                   value={newCategory}
                   maxLength={60}
@@ -391,15 +463,19 @@ function QuizEditor() {
                 />
                 <button
                   type="submit"
-                  className="rounded border px-3 py-2"
+                  className="btn btn-primary"
                   disabled={!newCategory.trim()}
                 >
                   Add
                 </button>
               </form>
-              {categoryError && <p className="text-red-600">{categoryError}</p>}
+              {categoryError && (
+                <p role="alert" className="text-sm text-red-300">
+                  {categoryError}
+                </p>
+              )}
 
-              <ul className="flex flex-col gap-2">
+              <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
                 {(uncategorisedCount > 0 ||
                   categories.length === 0 ||
                   draggingQuestion) && (
@@ -428,27 +504,32 @@ function QuizEditor() {
                   ) : null;
                 })}
               </ul>
-            </div>
+            </section>
 
             {/* questions in the selected category */}
-            <div className="flex flex-col gap-3 rounded border p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold">
-                  {selectedCategory?.name ?? "Uncategorised"}
-                </h2>
+            <section className="card flex min-h-0 flex-1 flex-col gap-3 p-5">
+              <div className="flex shrink-0 items-center justify-between gap-3">
+                <h2 className="text-[22px] font-bold">Question order</h2>
                 <button
                   type="button"
-                  className="rounded border px-3 py-1 text-sm"
+                  className="btn btn-primary"
                   onClick={() => resetForm()}
                 >
-                  + New question
+                  Add question
                 </button>
               </div>
-              {listError && <p className="text-red-600">{listError}</p>}
+              <p className="shrink-0 text-sm text-quiz-muted">
+                {selectedName}. Drag to reorder, or drop on a category to move.
+              </p>
+              {listError && (
+                <p role="alert" className="text-sm text-red-300">
+                  {listError}
+                </p>
+              )}
               {shownQuestionIds.length === 0 ? (
-                <p className="text-neutral-500">No questions here yet.</p>
+                <p className="text-quiz-muted">No questions here yet.</p>
               ) : (
-                <ol className="flex flex-col gap-2">
+                <ol className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
                   {shownQuestionIds.map((id, index) => {
                     const q = questionsById.get(id)!;
                     return (
@@ -457,252 +538,312 @@ function QuizEditor() {
                         question={q}
                         index={index}
                         active={id === editingId}
-                        layoutName={
-                          layouts.find((l) => l.id === q.layoutId)?.name
-                        }
                         mediaName={
                           media.find((m) => m.id === q.mediaId)?.filename
                         }
                         onSelect={() => startEdit(q)}
-                        onDeleted={() => id === editingId && resetForm()}
                       />
                     );
                   })}
                 </ol>
               )}
-            </div>
+            </section>
           </div>
 
           {/* the editor */}
           <form
             onSubmit={onSubmit}
-            className="flex flex-col gap-3 rounded border p-4"
+            className="card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-0"
           >
-            <h2 className="text-xl font-semibold">
-              {editing
-                ? "Edit question"
-                : `New question in ${selectedCategory?.name ?? "Uncategorised"}`}
-            </h2>
-
-            <div className="flex flex-wrap items-start gap-6">
-              <figure className="flex flex-col gap-1">
-                <figcaption className="text-sm text-neutral-500">
-                  Projector
-                  {!mediaItem &&
-                    " (no media, so it uses the participant layout)"}
-                </figcaption>
-                <PreviewFrame
-                  width={1280}
-                  height={720}
-                  scale={0.4}
-                  node={projectorTree}
-                  columns={projectorColumns}
-                  content={preview}
-                />
-              </figure>
-              <figure className="flex flex-col gap-1">
-                <figcaption className="text-sm text-neutral-500">
-                  Phone
-                </figcaption>
-                <PreviewFrame
-                  width={390}
-                  height={844}
-                  scale={0.34}
-                  phone
-                  node={stacked(participantTree)}
-                  columns={layout?.mobileColumns ?? 1}
-                  content={preview}
-                />
-              </figure>
-            </div>
-            {!layout && (
-              <p className="text-sm text-neutral-500">
-                No layout chosen, so the default arrangement is shown.
-              </p>
-            )}
-
-            <label className="flex flex-col gap-1">
-              Prompt
-              <textarea
-                className="rounded border px-3 py-2"
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-              />
-            </label>
-
-            <div className="flex flex-wrap gap-4">
-              <label className="flex flex-col gap-1">
-                Type
-                <select
-                  className="rounded border px-3 py-2"
-                  value={kind}
-                  onChange={(e) => changeKind(e.target.value as QuestionKind)}
-                >
-                  <option value="single">Single choice</option>
-                  <option value="multiple">Multiple choice</option>
-                  <option value="text">Typed answer</option>
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                Seconds
-                <input
-                  type="number"
-                  min={5}
-                  max={600}
-                  className="w-24 rounded border px-3 py-2"
-                  value={timeLimit}
-                  onChange={(e) => setTimeLimit(Number(e.target.value))}
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                Points
-                <input
-                  type="number"
-                  min={0}
-                  className="w-24 rounded border px-3 py-2"
-                  value={points}
-                  onChange={(e) => setPoints(Number(e.target.value))}
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                Layout
-                <select
-                  className="rounded border px-3 py-2"
-                  value={layoutId}
-                  onChange={(e) => setLayoutId(e.target.value)}
-                >
-                  <option value="">No layout</option>
-                  {layouts.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                Media
-                <select
-                  className="rounded border px-3 py-2"
-                  value={mediaId}
-                  onChange={(e) => setMediaId(e.target.value)}
-                >
-                  <option value="">No media</option>
-                  {media.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.kind} · {m.filename}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            <div className="flex shrink-0 flex-col gap-1 px-6 py-5">
+              <h2 className="text-[22px] font-bold">
+                {editing ? "Edit question" : "New question"}
+              </h2>
+              <div className="text-[15px] text-quiz-muted">
+                {editing
+                  ? `Question ${position} in ${selectedName}`
+                  : `New question in ${selectedName}`}
+              </div>
             </div>
 
-            {kind === "text" ? (
-              <fieldset className="flex flex-col gap-2">
-                <legend>Accepted answers</legend>
-                {accepted.map((answer, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <input
-                      className="flex-1 rounded border px-3 py-2"
-                      value={answer}
-                      onChange={(e) =>
-                        setAccepted((prev) =>
-                          prev.map((a, j) => (j === i ? e.target.value : a)),
-                        )
-                      }
-                    />
-                    {accepted.length > 1 && (
+            <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto p-6 pt-1">
+              <div className="flex flex-col gap-2">
+                <label htmlFor="prompt" className="text-[15px] font-semibold">
+                  Prompt
+                </label>
+                <textarea
+                  id="prompt"
+                  className="field h-auto min-h-[84px] bg-quiz-dark py-3"
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                />
+              </div>
+
+              <div className="flex gap-4">
+                <div className="flex w-full flex-col gap-2">
+                  <label htmlFor="kind" className="text-[15px] font-semibold">
+                    Kind
+                  </label>
+                  <select
+                    id="kind"
+                    className="field"
+                    value={kind}
+                    onChange={(e) => changeKind(e.target.value as QuestionKind)}
+                  >
+                    <option value="single">Single choice</option>
+                    <option value="multiple">Multiple choice</option>
+                    <option value="text">Typed answer</option>
+                  </select>
+                </div>
+                <div className="flex w-full flex-col gap-2">
+                  <label htmlFor="time" className="text-[15px] font-semibold">
+                    Time limit (seconds)
+                  </label>
+                  <input
+                    id="time"
+                    type="number"
+                    min={5}
+                    max={600}
+                    className="field"
+                    value={timeLimit}
+                    onChange={(e) => setTimeLimit(Number(e.target.value))}
+                  />
+                </div>
+                <div className="flex w-full flex-col gap-2">
+                  <label htmlFor="points" className="text-[15px] font-semibold">
+                    Points
+                  </label>
+                  <input
+                    id="points"
+                    type="number"
+                    min={0}
+                    className="field"
+                    value={points}
+                    onChange={(e) => setPoints(Number(e.target.value))}
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-4">
+                <div className="flex w-full flex-col gap-2">
+                  <label htmlFor="layout" className="text-[15px] font-semibold">
+                    Layout
+                  </label>
+                  <select
+                    id="layout"
+                    className="field"
+                    value={layoutId}
+                    onChange={(e) => setLayoutId(e.target.value)}
+                  >
+                    <option value="">No layout</option>
+                    {layouts.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex w-full flex-col gap-2">
+                  <label htmlFor="media" className="text-[15px] font-semibold">
+                    Media
+                  </label>
+                  <select
+                    id="media"
+                    className="field"
+                    value={mediaId}
+                    onChange={(e) => setMediaId(e.target.value)}
+                  >
+                    <option value="">No media</option>
+                    {media.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.kind} · {m.filename}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {kind === "text" ? (
+                <div className="flex flex-col gap-3">
+                  <div className="text-[15px] font-semibold">
+                    Accepted answers
+                  </div>
+                  {accepted.map((answer, i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <input
+                        aria-label={`Accepted answer ${i + 1}`}
+                        className="field flex-1"
+                        value={answer}
+                        onChange={(e) =>
+                          setAccepted((prev) =>
+                            prev.map((a, j) => (j === i ? e.target.value : a)),
+                          )
+                        }
+                      />
+                      {accepted.length > 1 && (
+                        <button
+                          type="button"
+                          className="h-11 px-3 text-[15px] font-semibold"
+                          onClick={() =>
+                            setAccepted((prev) =>
+                              prev.filter((_, j) => j !== i),
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <div>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() => setAccepted((p) => [...p, ""])}
+                    >
+                      Add accepted answer
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <div className="text-[15px] font-semibold">Options</div>
+                  {options.map((option, i) => (
+                    <div key={i} className="flex items-center gap-3">
                       <button
                         type="button"
-                        className="text-sm underline"
-                        onClick={() =>
-                          setAccepted((prev) => prev.filter((_, j) => j !== i))
-                        }
+                        aria-pressed={option.isCorrect}
+                        aria-label={`Option ${String.fromCharCode(65 + i)}, mark as correct`}
+                        className={`grid size-11 shrink-0 place-items-center rounded-control text-lg font-extrabold ${
+                          option.isCorrect
+                            ? "bg-white text-quiz-dark"
+                            : "bg-white/12 text-white"
+                        }`}
+                        onClick={() => markCorrect(i, !option.isCorrect)}
                       >
-                        Remove
+                        {String.fromCharCode(65 + i)}
                       </button>
-                    )}
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className="self-start text-sm underline"
-                  onClick={() => setAccepted((p) => [...p, ""])}
-                >
-                  Add another accepted answer
-                </button>
-              </fieldset>
-            ) : (
-              <fieldset className="flex flex-col gap-2">
-                <legend>
-                  Options (mark the correct {kind === "single" ? "one" : "ones"}
-                  )
-                </legend>
-                {options.map((option, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <input
-                      type={kind === "single" ? "radio" : "checkbox"}
-                      name="correct"
-                      checked={option.isCorrect}
-                      onChange={(e) => markCorrect(i, e.target.checked)}
-                    />
-                    <input
-                      className="flex-1 rounded border px-3 py-2"
-                      value={option.text}
-                      onChange={(e) =>
-                        setOptions((prev) =>
-                          prev.map((o, j) =>
-                            j === i ? { ...o, text: e.target.value } : o,
-                          ),
-                        )
+                      <input
+                        aria-label={`Option ${String.fromCharCode(65 + i)}`}
+                        className="field flex-1"
+                        value={option.text}
+                        onChange={(e) =>
+                          setOptions((prev) =>
+                            prev.map((o, j) =>
+                              j === i ? { ...o, text: e.target.value } : o,
+                            ),
+                          )
+                        }
+                      />
+                      <div className="w-28 shrink-0 text-sm font-bold">
+                        {option.isCorrect ? (
+                          <span className="text-quiz-sky">Correct answer</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="font-semibold text-quiz-muted"
+                            onClick={() => markCorrect(i, true)}
+                          >
+                            Mark correct
+                          </button>
+                        )}
+                      </div>
+                      {options.length > 2 && (
+                        <button
+                          type="button"
+                          className="h-11 px-3 text-[15px] font-semibold"
+                          onClick={() =>
+                            setOptions((prev) => prev.filter((_, j) => j !== i))
+                          }
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {options.length <= 2 && (
+                    <p className="text-sm text-quiz-muted">
+                      A choice question needs at least two options.
+                    </p>
+                  )}
+                  <div>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={() =>
+                        setOptions((p) => [
+                          ...p,
+                          { text: "", isCorrect: false },
+                        ])
                       }
-                    />
-                    {options.length > 2 && (
-                      <button
-                        type="button"
-                        className="text-sm underline"
-                        onClick={() =>
-                          setOptions((prev) => prev.filter((_, j) => j !== i))
-                        }
-                      >
-                        Remove
-                      </button>
-                    )}
+                    >
+                      Add option
+                    </button>
                   </div>
-                ))}
-                {options.length <= 2 && (
-                  <p className="text-sm text-neutral-500">
-                    A choice question needs at least two options.
+                </div>
+              )}
+
+              <div className="flex flex-col gap-3 border-t border-quiz-line pt-4">
+                <div className="text-[15px] font-semibold">Preview</div>
+                <div className="flex flex-wrap items-start gap-6">
+                  <figure className="flex flex-col gap-1">
+                    <figcaption className="text-sm text-quiz-muted">
+                      Projector
+                      {!mediaItem &&
+                        " (no media, so it uses the participant layout)"}
+                    </figcaption>
+                    <PreviewFrame
+                      width={1280}
+                      height={720}
+                      scale={0.34}
+                      node={projectorTree}
+                      columns={projectorColumns}
+                      content={preview}
+                    />
+                  </figure>
+                  <figure className="flex flex-col gap-1">
+                    <figcaption className="text-sm text-quiz-muted">
+                      Phone
+                    </figcaption>
+                    <PreviewFrame
+                      width={390}
+                      height={844}
+                      scale={0.3}
+                      phone
+                      node={stacked(participantTree)}
+                      columns={layout?.mobileColumns ?? 1}
+                      content={preview}
+                    />
+                  </figure>
+                </div>
+                {!layout && (
+                  <p className="text-sm text-quiz-muted">
+                    No layout chosen, so the default arrangement is shown.
                   </p>
                 )}
-                <button
-                  type="button"
-                  className="self-start text-sm underline"
-                  onClick={() =>
-                    setOptions((p) => [...p, { text: "", isCorrect: false }])
-                  }
-                >
-                  Add option
-                </button>
-              </fieldset>
+              </div>
+            </div>
+
+            {error && (
+              <p role="alert" className="shrink-0 px-6 pb-2 text-red-300">
+                {error}
+              </p>
             )}
-
-            {error && <p className="text-red-600">{error}</p>}
-
-            <div className="flex gap-2">
+            <div className="flex shrink-0 gap-3 border-t border-quiz-line px-6 py-4">
               <button
                 type="submit"
-                className="rounded border px-3 py-2"
+                className="btn btn-primary"
                 disabled={saving || !prompt.trim()}
               >
-                {editing ? "Update question" : "Add question"}
+                {editing ? "Save question" : "Add question"}
               </button>
               {editing && (
                 <button
                   type="button"
-                  className="rounded border px-3 py-2"
-                  onClick={() => resetForm()}
+                  className="btn btn-outline"
+                  onClick={deleteQuestion}
                 >
-                  Cancel
+                  Delete question
                 </button>
               )}
             </div>
@@ -724,17 +865,24 @@ function UncategorisedRow({
 }) {
   const drop = useDroppable({ id: "drop:none", accept: "question" });
   return (
-    <li
-      ref={drop.ref}
-      className={drop.isDropTarget ? "rounded bg-neutral-200" : ""}
-    >
+    <li ref={drop.ref}>
       <button
         type="button"
-        className={`w-full rounded border p-2 text-left ${selected ? "border-2" : ""}`}
         onClick={onSelect}
+        className={`flex min-h-[52px] w-full items-center gap-3 rounded-[14px] px-3.5 text-left ${
+          drop.isDropTarget
+            ? "border-2 border-dashed border-quiz-sky"
+            : selected
+              ? "border border-quiz-line bg-quiz-blue text-white"
+              : "border-2 border-dashed border-white/30 text-quiz-muted"
+        }`}
       >
-        <span className="font-medium">Uncategorised</span>{" "}
-        <span className="text-sm text-neutral-500">{count} · plays first</span>
+        <span className="flex-1 text-base font-semibold">Uncategorised</span>
+        {drop.isDropTarget ? (
+          <span className="text-[13px] font-bold text-quiz-sky">Drop here</span>
+        ) : (
+          <span className="text-[15px]">{count}</span>
+        )}
       </button>
     </li>
   );
@@ -789,27 +937,33 @@ function CategoryRow({
   }
 
   return (
-    <li
-      ref={drop.ref}
-      className={drop.isDropTarget ? "rounded bg-neutral-200" : ""}
-    >
+    <li ref={drop.ref}>
       <div
         ref={sortable.ref}
-        className={`rounded border p-2 ${selected ? "border-2" : ""} ${sortable.isDragging ? "opacity-60" : ""}`}
+        className={`flex min-h-[52px] flex-col justify-center rounded-[14px] px-3.5 ${
+          drop.isDropTarget
+            ? "border-2 border-dashed border-quiz-sky"
+            : selected
+              ? "border border-quiz-line bg-quiz-blue"
+              : "border border-quiz-line"
+        } ${sortable.isDragging ? "opacity-60" : ""}`}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex min-h-[50px] items-center gap-3">
           <button
             ref={sortable.handleRef}
             type="button"
             aria-label="Drag to reorder"
-            className="cursor-grab px-1"
+            className="cursor-grab text-quiz-muted"
           >
-            ⋮
+            <Grip />
           </button>
           {renaming ? (
-            <form onSubmit={onRename} className="flex min-w-0 flex-1 gap-2">
+            <form
+              onSubmit={onRename}
+              className="flex min-w-0 flex-1 gap-2 py-1.5"
+            >
               <input
-                className="min-w-0 flex-1 rounded border px-2 py-1"
+                className="field h-10 min-w-0 flex-1 px-3 text-base"
                 value={name}
                 maxLength={60}
                 autoFocus
@@ -817,14 +971,14 @@ function CategoryRow({
               />
               <button
                 type="submit"
-                className="rounded border px-2 py-1 text-sm"
+                className="btn btn-primary h-10 px-3"
                 disabled={busy || !name.trim()}
               >
                 Save
               </button>
               <button
                 type="button"
-                className="text-sm underline"
+                className="text-sm font-semibold"
                 onClick={() => {
                   setRenaming(false);
                   setName(category.name);
@@ -834,42 +988,54 @@ function CategoryRow({
               </button>
             </form>
           ) : (
-            <>
-              <button
-                type="button"
-                className="min-w-0 flex-1 text-left"
-                onClick={onSelect}
-              >
-                <span className="font-medium">{category.name}</span>{" "}
-                <span className="text-sm text-neutral-500">
+            <button
+              type="button"
+              className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              onClick={onSelect}
+            >
+              <span className="flex-1 truncate text-base font-semibold">
+                {category.name}
+              </span>
+              {drop.isDropTarget ? (
+                <span className="text-[13px] font-bold text-quiz-sky">
+                  Drop here
+                </span>
+              ) : (
+                <span
+                  className={`text-[15px] ${selected ? "text-white" : "text-quiz-muted"}`}
+                >
                   {category.questionCount}
                 </span>
-              </button>
-              <button
-                type="button"
-                className="text-sm underline"
-                onClick={() => setRenaming(true)}
-              >
-                Rename
-              </button>
-              <button
-                type="button"
-                className="text-sm underline"
-                disabled={busy}
-                onClick={() =>
-                  confirm(`Delete the category "${category.name}"?`) &&
-                  run(async () => {
-                    await api.category.delete({ id: category.id });
-                    onDeleted();
-                  })
-                }
-              >
-                Delete
-              </button>
-            </>
+              )}
+            </button>
           )}
         </div>
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {selected && !renaming && (
+          <div className="flex gap-4 pb-2 pl-7 text-sm font-semibold">
+            <button
+              type="button"
+              className="underline"
+              onClick={() => setRenaming(true)}
+            >
+              Rename
+            </button>
+            <button
+              type="button"
+              className="underline"
+              disabled={busy}
+              onClick={() =>
+                confirm(`Delete the category "${category.name}"?`) &&
+                run(async () => {
+                  await api.category.delete({ id: category.id });
+                  onDeleted();
+                })
+              }
+            >
+              Delete
+            </button>
+          </div>
+        )}
+        {error && <p className="pb-2 text-sm text-red-200">{error}</p>}
       </div>
     </li>
   );
@@ -879,20 +1045,15 @@ function QuestionRow({
   question,
   index,
   active,
-  layoutName,
   mediaName,
   onSelect,
-  onDeleted,
 }: {
   question: Question;
   index: number;
   active: boolean;
-  layoutName?: string;
   mediaName?: string;
   onSelect: () => void;
-  onDeleted: () => void;
 }) {
-  const router = useRouter();
   const { ref, handleRef, isDragging } = useSortable({
     id: question.id,
     index,
@@ -900,51 +1061,41 @@ function QuestionRow({
     accept: "question",
     group: "questions",
   });
-  const [error, setError] = useState<string | null>(null);
-
-  async function onDelete() {
-    if (!confirm("Delete this question? This can't be undone.")) return;
-    setError(null);
-    try {
-      await api.question.delete({ id: question.id });
-      onDeleted();
-      await router.invalidate();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
-    }
-  }
 
   return (
     <li
       ref={ref}
-      className={`rounded border p-2 ${active ? "border-2" : ""} ${isDragging ? "opacity-60" : ""}`}
+      className={`flex items-start gap-3 rounded-[14px] px-3.5 py-3 ${
+        isDragging
+          ? "border-2 border-quiz-sky opacity-60"
+          : active
+            ? "border-2 border-white"
+            : "border border-quiz-line"
+      }`}
     >
-      <div className="flex items-start gap-2">
-        <button
-          ref={handleRef}
-          type="button"
-          aria-label="Drag to reorder"
-          className="cursor-grab px-1"
-        >
-          ⋮
-        </button>
-        <button
-          type="button"
-          className="min-w-0 flex-1 text-left"
-          onClick={onSelect}
-        >
-          <span className="block font-medium">{question.prompt}</span>
-          <span className="block text-sm text-neutral-500">
-            {question.kind} · {question.timeLimit}s · {question.points} pt
-            {layoutName && ` · ${layoutName}`}
-            {mediaName && ` · ${mediaName}`}
-          </span>
-        </button>
-        <button type="button" className="text-sm underline" onClick={onDelete}>
-          Delete
-        </button>
-      </div>
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      <button
+        ref={handleRef}
+        type="button"
+        aria-label="Drag to reorder"
+        className="mt-0.5 cursor-grab text-quiz-muted"
+      >
+        <Grip />
+      </button>
+      <span className="w-[22px] shrink-0 text-[15px] font-extrabold text-quiz-muted">
+        {index + 1}
+      </span>
+      <button
+        type="button"
+        className="flex min-w-0 flex-1 flex-col gap-1 text-left"
+        onClick={onSelect}
+      >
+        <span className="text-base font-semibold">{question.prompt}</span>
+        <span className="text-[13px] text-quiz-muted">
+          {KIND_LABEL[question.kind]} · {question.timeLimit}s ·{" "}
+          {question.points} pt
+          {mediaName && ` · ${mediaName}`}
+        </span>
+      </button>
     </li>
   );
 }
@@ -987,7 +1138,7 @@ function PreviewFrame({
         );
       case "media":
         return (
-          <div className="grid h-full place-items-center text-neutral-500">
+          <div className="grid h-full place-items-center text-quiz-muted">
             {content.media ?? "no media"}
           </div>
         );
@@ -995,7 +1146,7 @@ function PreviewFrame({
         return content.kind === "text" ? (
           <p
             className={
-              phone ? "text-lg text-neutral-500" : "text-3xl text-neutral-500"
+              phone ? "text-lg text-quiz-muted" : "text-3xl text-quiz-muted"
             }
           >
             Players type their answer
@@ -1019,7 +1170,7 @@ function PreviewFrame({
           transformOrigin: "top left",
         }}
       >
-        <div className="flex h-full flex-col">
+        <div className="flex h-full flex-col bg-quiz-dark">
           <header className="shrink-0 border-b px-6 py-3 text-xl font-semibold">
             {content.header}
           </header>

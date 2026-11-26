@@ -32,6 +32,7 @@ const ctx = (phase: SessionPhase): SessionContext =>
       },
     ],
     leaderboard: null,
+    scores: [],
     playback: { status: "paused", rev: 0, restarts: 0 },
     roster: [],
     answers: [],
@@ -118,6 +119,8 @@ describe("rounds", () => {
       number: 2,
       count: 2,
       questionCount: 1,
+      seconds: 30, // the round's only question has a 30 second limit
+      media: [], // and no media
     });
   });
 
@@ -159,6 +162,7 @@ describe("host answers", () => {
         optionIds: ["o2"],
         text: "teapot",
         correct: false,
+        score: 0,
       },
       {
         participantId: "p2",
@@ -167,6 +171,7 @@ describe("host answers", () => {
         optionIds: [],
         text: null,
         correct: null,
+        score: 0,
       },
     ]);
   });
@@ -244,5 +249,58 @@ describe("host answers", () => {
       { id: "a2", text: "teapott" },
     ]);
     expect(projectState(c, "player").acceptedByHost).toBeNull();
+  });
+});
+
+describe("projector data", () => {
+  const withPicks = (phase: SessionPhase) =>
+    ({
+      ...ctx(phase),
+      roster: [
+        { id: "p1", name: "Ana" },
+        { id: "p2", name: "Bo" },
+        { id: "p3", name: "Cy" },
+      ],
+      answers: [
+        {
+          participantId: "p1",
+          text: null,
+          isCorrect: true,
+          selections: [{ optionId: "o1" }],
+        },
+        {
+          participantId: "p2",
+          text: null,
+          isCorrect: false,
+          selections: [{ optionId: "o2" }],
+        },
+        {
+          participantId: "p3",
+          text: null,
+          isCorrect: true,
+          selections: [{ optionId: "o1" }],
+        },
+      ],
+    }) as unknown as SessionContext;
+
+  it("counts answers for everyone, once the question is open", () => {
+    expect(projectState(withPicks("question"), "screen").answered).toBe(3);
+    expect(projectState(withPicks("preview"), "screen").answered).toBe(0);
+  });
+
+  it("sends per-option counts and the correct count only at the reveal", () => {
+    const key = projectState(withPicks("reveal"), "screen").reveal;
+    expect(key?.counts).toEqual({ o1: 2, o2: 1 });
+    expect(key?.correctCount).toBe(2);
+    expect(projectState(withPicks("locked"), "screen").reveal).toBeNull();
+  });
+
+  it("sends player names only in the lobby", () => {
+    expect(projectState(withPicks("lobby"), "screen").players).toEqual([
+      "Ana",
+      "Bo",
+      "Cy",
+    ]);
+    expect(projectState(withPicks("question"), "screen").players).toEqual([]);
   });
 });

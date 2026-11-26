@@ -1,5 +1,6 @@
+// login.tsx
 import { useState, type SubmitEvent } from "react";
-import { createFileRoute, useRouter, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { authClient } from "../lib/auth";
 import { api } from "../lib/orpc";
 
@@ -13,14 +14,14 @@ export const Route = createFileRoute("/login")({
         ? search.redirect
         : undefined,
   }),
-  component: Login,
   beforeLoad: async () => {
     if ((await api.setup.status()).needed) throw redirect({ to: "/setup" });
   },
+  component: Login,
 });
 
 function Login() {
-  const { redirect } = Route.useSearch();
+  const { redirect: back } = Route.useSearch();
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -40,7 +41,7 @@ function Login() {
         setError(error.message ?? "Sign-in failed");
         return;
       }
-      router.history.push(redirect ?? "/host");
+      router.history.push(back ?? "/host");
     } catch {
       setError("Couldn't reach the server");
     } finally {
@@ -49,32 +50,50 @@ function Login() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-4 p-6">
-      <h1 className="text-2xl font-bold">Host sign-in</h1>
-      <form onSubmit={onSubmit} className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1">
-          Username
+    <main className="grid min-h-dvh place-items-center p-6">
+      <form
+        onSubmit={onSubmit}
+        className="card flex w-full max-w-sm flex-col gap-5 p-8"
+      >
+        <div className="flex flex-col gap-2">
+          <div className="text-[13px] font-bold tracking-[0.08em] text-quiz-sky uppercase">
+            Quiz host
+          </div>
+          <h1 className="text-3xl font-extrabold tracking-tight">Sign in</h1>
+        </div>
+        <div className="flex flex-col gap-2">
+          <label htmlFor="username" className="text-[15px] font-semibold">
+            Username
+          </label>
           <input
-            className="rounded border px-3 py-2"
+            id="username"
+            className="field"
             value={username}
             autoComplete="username"
             onChange={(e) => setUsername(e.target.value)}
           />
-        </label>
-        <label className="flex flex-col gap-1">
-          Password
+        </div>
+        <div className="flex flex-col gap-2">
+          <label htmlFor="password" className="text-[15px] font-semibold">
+            Password
+          </label>
           <input
+            id="password"
             type="password"
-            className="rounded border px-3 py-2"
+            className="field"
             value={password}
             autoComplete="current-password"
             onChange={(e) => setPassword(e.target.value)}
           />
-        </label>
-        {error && <p className="text-red-600">{error}</p>}
+        </div>
+        {error && (
+          <p role="alert" className="text-red-300">
+            {error}
+          </p>
+        )}
         <button
           type="submit"
-          className="rounded border px-3 py-2"
+          className="btn btn-primary h-14 text-lg"
           disabled={busy || !username.trim() || !password}
         >
           Sign in

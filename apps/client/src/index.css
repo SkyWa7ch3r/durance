@@ -1,5 +1,125 @@
 @import "tailwindcss";
 
 @theme {
+  --color-quiz-blue: #006891;
+  --color-quiz-dark: #282425;
+  --color-quiz-panel: #1c1a1b;
+  --color-quiz-sky: #8fd0ea;
+  --color-quiz-muted: #b9b3b0;
+  --color-quiz-line: rgb(255 255 255 / 0.14);
+
   --font-sans: "Encode Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-control: 12px;
+  --radius-card: 20px;
+  --radius-tile: 24px;
+  --radius-panel: 28px;
+
+  --animate-pop: pop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1);
+
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.85);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+}
+
+@layer base {
+  /* The app has one theme, so tell the browser. This only affects native scrollbars and form controls. */
+  :root {
+    color-scheme: dark;
+  }
+
+  /* Tailwind v4 borders default to the text colour, which would be white here */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-quiz-line);
+  }
+
+  body {
+    background: var(--color-quiz-dark);
+    color: #fff;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-quiz-sky);
+    outline-offset: 2px;
+  }
+}
+
+/* Buttons, fields and cards repeated across the host pages */
+@utility btn {
+  display: inline-flex;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding-inline: 1.25rem;
+  border-radius: var(--radius-control);
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    filter 0.15s,
+    background-color 0.15s;
+
+  &:hover:not(:disabled) {
+    filter: brightness(1.12);
+  }
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+@utility btn-primary {
+  background-color: var(--color-quiz-blue);
+  color: #fff;
+}
+
+@utility btn-outline {
+  border: 2px solid rgb(255 255 255 / 0.35);
+  color: #fff;
+
+  &:hover:not(:disabled) {
+    background-color: rgb(255 255 255 / 0.08);
+    filter: none;
+  }
+}
+
+@utility field {
+  width: 100%;
+  height: 3rem;
+  padding-inline: 1rem;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  border-radius: var(--radius-control);
+  background-color: var(--color-quiz-panel);
+  color: #fff;
+  font-size: 1.0625rem;
+  font-weight: 500;
+
+  &::placeholder {
+    color: var(--color-quiz-muted);
+  }
+  &:focus-visible {
+    border-color: var(--color-quiz-sky);
+    outline: none;
+  }
+}
+
+@utility card {
+  border: 1px solid var(--color-quiz-line);
+  border-radius: var(--radius-card);
+  background-color: var(--color-quiz-panel);
+  padding: 1.5rem;
 }

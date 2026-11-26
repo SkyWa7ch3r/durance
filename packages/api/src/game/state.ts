@@ -40,6 +40,8 @@ export type PublicQuestion = {
 export type AnswerKey = {
   correctOptionIds: string[];
   acceptedAnswers: string[];
+  counts: Record<string, number>; // how many players picked each option
+  correctCount: number; // how many players got it right
 };
 export type LeaderboardRow = { id: string; name: string; score: number };
 
@@ -48,6 +50,8 @@ export type Round = {
   number: number;
   count: number;
   questionCount: number;
+  seconds: number | null; // when every question in the round has the same time limit
+  media: MediaKind[]; // the kinds of media the round uses
 };
 
 export type HostAnswer = {
@@ -57,6 +61,7 @@ export type HostAnswer = {
   optionIds: string[];
   text: string | null;
   correct: boolean | null; // null until the question is locked
+  score: number; // the participant's total score, including adjustments
 };
 
 // Dates travel as ISO strings, because the socket carries plain JSON.
@@ -76,6 +81,9 @@ export type SessionState = {
   now: string; // ISO string of the current time, for syncing timers
   playback: Playback;
   round: Round | null; // the current question's category, for the title card and header
+  answered: number; // how many players have answered the current question
+  players: string[]; // names, only in the lobby
+  rounds: string[]; // category names in play order
   participants: HostAnswer[] | null; // host only
   acceptedByHost: { id: string; text: string }[] | null; // host only
 };
@@ -178,13 +186,14 @@ export async function loadSession(db: Db, sessionId: string) {
     session.phase === "standings" ||
     session.phase === "leaderboard" ||
     session.phase === "finished";
-
+  const scores = await loadLeaderboard(db, sessionId);
   return {
     session,
     questions,
     roster,
     answers,
-    leaderboard: showBoard ? await loadLeaderboard(db, sessionId) : null,
+    leaderboard: showBoard ? scores : null,
+    scores,
     playback: playbackOf(session.id, session.currentQuestionId, session.phase),
   };
 }
@@ -223,10 +232,19 @@ function publicQuestion(q: Q): PublicQuestion {
   };
 }
 
-const answerKey = (q: Q): AnswerKey => ({
-  correctOptionIds: q.options.filter((o) => o.isCorrect).map((o) => o.id),
-  acceptedAnswers: q.acceptedAnswers.map((a) => a.text),
-});
+const answerKey = (q: Q, answers: SessionContext["answers"]): AnswerKey => {
+  const counts: Record<string, number> = {};
+  for (const a of answers) {
+    for (const s of a.selections)
+      counts[s.optionId] = (counts[s.optionId] ?? 0) + 1;
+  }
+  return {
+    correctOptionIds: q.options.filter((o) => o.isCorrect).map((o) => o.id),
+    acceptedAnswers: q.acceptedAnswers.map((a) => a.text),
+    counts,
+    correctCount: answers.filter((a) => a.isCorrect === true).length,
+  };
+};
 
 const QUESTION_PHASES: SessionPhase[] = [
   "preview",
@@ -235,10 +253,7 @@ const QUESTION_PHASES: SessionPhase[] = [
   "reveal",
 ];
 
-// Which category the current question is in, and where it falls among the quiz's categories.
-function roundOf(questions: Q[], current: Q | null): Round | null {
-  if (!current?.categoryId) return null;
-
+function categoryOrder(questions: Q[]) {
   const order: { id: string; name: string }[] = [];
   for (const q of questions) {
     if (
@@ -249,16 +264,29 @@ function roundOf(questions: Q[], current: Q | null): Round | null {
       order.push({ id: q.categoryId, name: q.category.name });
     }
   }
+  return order;
+}
 
+// Which category the current question is in, and where it falls among the quiz's categories.
+function roundOf(questions: Q[], current: Q | null): Round | null {
+  if (!current?.categoryId) return null;
+
+  const order = categoryOrder(questions);
   const position = order.findIndex((c) => c.id === current.categoryId);
   if (position === -1) return null;
+
+  const inRound = questions.filter((q) => q.categoryId === current.categoryId);
+  const times = new Set(inRound.map((q) => q.timeLimit));
 
   return {
     name: order[position].name,
     number: position + 1,
     count: order.length,
-    questionCount: questions.filter((q) => q.categoryId === current.categoryId)
-      .length,
+    questionCount: inRound.length,
+    seconds: times.size === 1 ? [...times][0] : null,
+    media: [
+      ...new Set(inRound.flatMap((q) => (q.media ? [mediaKind(q.media)] : []))),
+    ],
   };
 }
 
@@ -267,7 +295,7 @@ function hostRows(ctx: SessionContext): HostAnswer[] {
     (q) => q.id === ctx.session.currentQuestionId,
   );
   const byParticipant = new Map(ctx.answers.map((a) => [a.participantId, a]));
-
+  const scoreOf = new Map(ctx.scores.map((r) => [r.id, r.score]));
   return ctx.roster.map((p) => {
     const a = byParticipant.get(p.id);
     const optionIds = a?.selections.map((s) => s.optionId) ?? [];
@@ -282,6 +310,7 @@ function hostRows(ctx: SessionContext): HostAnswer[] {
         ? null
         : (a.isCorrect ??
           (current ? gradeAnswer(current, { text: a.text, optionIds }) : null)),
+      score: scoreOf.get(p.id) ?? 0,
     };
   });
 }
@@ -310,7 +339,14 @@ export function projectState(
     questionIndex: index === -1 ? null : index,
     questionCount: questions.length,
     question: current && showsQuestion ? publicQuestion(current) : null,
-    reveal: current && keyVisible ? answerKey(current) : null,
+    reveal: current && keyVisible ? answerKey(current, ctx.answers) : null,
+    answered: (["question", "locked", "reveal"] as SessionPhase[]).includes(
+      session.phase,
+    )
+      ? ctx.answers.length
+      : 0,
+    players: session.phase === "lobby" ? ctx.roster.map((p) => p.name) : [],
+    rounds: categoryOrder(questions).map((c) => c.name),
     playerCount: session._count.participants,
     leaderboard,
     allowed: audience === "host" ? allowedFor(session, questions) : null,
