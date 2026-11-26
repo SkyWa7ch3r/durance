@@ -252,10 +252,50 @@ const deleteQuestion = protectedBase
     return { id: input.id };
   });
 
+// Puts one bucket's questions (a category's, or the uncategorised ones) in a new order.
+const reorderQuestions = protectedBase
+  .input(
+    z.object({
+      quizId: z.uuidv7(),
+      categoryId: z.uuidv7().nullable(),
+      ids: z.array(z.uuidv7()).max(500),
+    }),
+  )
+  .output(z.object({ ok: z.literal(true) }))
+  .handler(async ({ input, context: { prisma } }) =>
+    prisma.$transaction(async (tx) => {
+      const current = await tx.question.findMany({
+        where: { quizId: input.quizId, categoryId: input.categoryId },
+        select: { id: true, position: true },
+      });
+      const sameSet =
+        current.length === input.ids.length &&
+        new Set(input.ids).size === input.ids.length &&
+        current.every((q) => input.ids.includes(q.id));
+      if (!sameSet) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Send every question of that category, once each",
+        });
+      }
+
+      // The bucket keeps the positions it already occupies, handed out in the new order
+      const slots = current.map((q) => q.position).sort((a, b) => a - b);
+      for (const [i, id] of input.ids.entries()) {
+        await tx.question.update({
+          where: { id },
+          data: { position: slots[i] },
+        });
+      }
+      await renumberQuiz(tx, input.quizId);
+      return { ok: true as const };
+    }),
+  );
+
 export const questionRouter = {
   create: createQuestion,
   read: readQuestion,
   readMany: readQuestions,
   update: updateQuestion,
   delete: deleteQuestion,
+  reorder: reorderQuestions,
 };
