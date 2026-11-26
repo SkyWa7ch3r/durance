@@ -107,10 +107,11 @@ model Option {
 }
 
 model AcceptedAnswer {
-  id         String   @id @default(uuid(7))
-  questionId String
-  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
-  text       String
+  id               String   @id @default(uuid(7))
+  questionId       String
+  addedBySessionId String? // null if added by the host
+  question         Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text             String
 
   @@index([questionId])
 }

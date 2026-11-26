@@ -77,6 +77,7 @@ export type SessionState = {
   playback: Playback;
   round: Round | null; // the current question's category, for the title card and header
   participants: HostAnswer[] | null; // host only
+  acceptedByHost: { id: string; text: string }[] | null; // host only
 };
 
 export type Me = {
@@ -317,6 +318,12 @@ export function projectState(
     playback: ctx.playback,
     round: roundOf(questions, current),
     participants: audience === "host" ? hostRows(ctx) : null,
+    acceptedByHost:
+      audience === "host" && current
+        ? current.acceptedAnswers
+            .filter((a) => a.addedBySessionId === session.id)
+            .map((a) => ({ id: a.id, text: a.text }))
+        : null,
   };
 }
 

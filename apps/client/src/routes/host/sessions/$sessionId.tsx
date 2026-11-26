@@ -4,6 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { api } from "../../../lib/orpc";
 import { useSession } from "../../../lib/useSession";
 import type { SessionState } from "@quiz/api";
+import { NameEditor } from "../../../lib/NameEditor";
 
 export const Route = createFileRoute("/host/sessions/$sessionId")({
   loader: ({ params }) => api.session.read({ id: params.sessionId }),
@@ -192,6 +193,32 @@ function SessionControl() {
         </div>
       </div>
 
+      {state?.phase === "lobby" && state.participants && (
+        <div className="flex flex-col gap-2 rounded border p-4">
+          <h2 className="text-lg font-semibold">
+            Players ({state.participants.length})
+          </h2>
+          {state.participants.length === 0 && (
+            <p className="text-neutral-500">Nobody has joined yet.</p>
+          )}
+          <ul className="flex flex-col gap-1">
+            {state.participants.map((p) => (
+              <li key={p.participantId} className="flex items-center gap-3">
+                <span className="font-medium">{p.name}</span>
+                <NameEditor
+                  key={p.name}
+                  current={p.name}
+                  save={(name) =>
+                    api.participant.renameAsHost({ id: p.participantId, name })
+                  }
+                  label="Rename"
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <button
         type="button"
         className="self-start rounded border px-3 py-2"
@@ -259,6 +286,18 @@ function AnswersPanel({
     }
   }
 
+  async function undo(id: string) {
+    setError(null);
+    setAccepting(id);
+    try {
+      await api.host.undoAccept({ sessionId: state.id, id });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setAccepting(null);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-3 rounded border p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -303,7 +342,17 @@ function AnswersPanel({
         <tbody>
           {rows.map((r) => (
             <tr key={r.participantId} className="border-t">
-              <td className="py-1 pr-4 font-medium">{r.name}</td>
+              <td className="py-1 pr-4 font-medium">
+                {r.name}{" "}
+                <NameEditor
+                  key={r.name}
+                  current={r.name}
+                  save={(name) =>
+                    api.participant.renameAsHost({ id: r.participantId, name })
+                  }
+                  label="Rename"
+                />
+              </td>
               <td className="py-1">
                 {r.answered ? (
                   <>
@@ -349,6 +398,31 @@ function AnswersPanel({
                         ? "Accepting…"
                         : "Accept as correct"}
                     </button>
+                  )}
+                  {state.acceptedByHost && state.acceptedByHost.length > 0 && (
+                    <div className="flex flex-col gap-2 border-t pt-3">
+                      <h3 className="font-semibold">Accepted this session</h3>
+                      <ul className="flex flex-col gap-2">
+                        {state.acceptedByHost.map((a) => (
+                          <li
+                            key={a.id}
+                            className="flex flex-wrap items-center gap-3"
+                          >
+                            <span className="font-medium">“{a.text}”</span>
+                            {canAccept && (
+                              <button
+                                type="button"
+                                className="rounded border px-2 py-0.5 text-sm"
+                                disabled={accepting !== null}
+                                onClick={() => undo(a.id)}
+                              >
+                                {accepting === a.id ? "Undoing…" : "Undo"}
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
                 </li>
               ))}

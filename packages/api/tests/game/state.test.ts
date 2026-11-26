@@ -224,4 +224,25 @@ describe("host answers", () => {
       projectState(typed, "host").participants?.map((r) => r.correct),
     ).toEqual([true, false]);
   });
+  it("lists the accepted answers the host added this session, and only to the host", () => {
+    const base = withAnswers("locked");
+    const c = {
+      ...base,
+      questions: [
+        {
+          ...base.questions[0],
+          kind: "text",
+          options: [],
+          acceptedAnswers: [
+            { id: "a1", text: "teapot", addedBySessionId: null },
+            { id: "a2", text: "teapott", addedBySessionId: "s1" },
+          ],
+        },
+      ],
+    } as unknown as SessionContext;
+    expect(projectState(c, "host").acceptedByHost).toEqual([
+      { id: "a2", text: "teapott" },
+    ]);
+    expect(projectState(c, "player").acceptedByHost).toBeNull();
+  });
 });

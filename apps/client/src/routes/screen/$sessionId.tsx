@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { QRCodeSVG } from "qrcode.react";
 import type { SessionState } from "@quiz/api";
-import type { Widget } from "@quiz/db/customSchemas";
+import { DEFAULT_PARTICIPANT_TREE, type Widget } from "@quiz/db/customSchemas";
 import { presets } from "../../lib/layout";
 import { AnswerGrid, LayoutView } from "../../lib/quizView";
 import { MediaPlayer, unlockAudio } from "../../lib/MediaPlayer";
@@ -139,8 +139,13 @@ function ScreenContent() {
   const q = state.question;
   if (!q) return <Message>…</Message>;
 
-  const tree = q.layout?.projector ?? presets["Three columns"];
-  const columns = q.layout?.projectorColumns ?? 1;
+  const hasMedia = !!q.media;
+  const tree = hasMedia
+    ? (q.layout?.projector ?? presets["Default"])
+    : (q.layout?.participant ?? DEFAULT_PARTICIPANT_TREE);
+  const columns = hasMedia
+    ? (q.layout?.projectorColumns ?? 1)
+    : (q.layout?.participantColumns ?? 1);
   const { playback } = state;
 
   function renderWidget(widget: Widget) {

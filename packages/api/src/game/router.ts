@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { SessionSchema } from "@quiz/db/zod";
 import { protectedBase } from "../middleware";
-import { runCommand, acceptTypedAnswer } from "./service";
+import { runCommand, acceptTypedAnswer, undoAcceptedAnswer } from "./service";
 import { COMMANDS } from "./stateMachine";
 
 // Commands with no payload. grade and adjustScore need data, so they get their own procedures later.
@@ -42,4 +42,12 @@ const acceptAnswer = protectedBase
     return { ok: true as const };
   });
 
-export const hostRouter = { command, acceptAnswer };
+const undoAccept = protectedBase
+  .input(z.object({ sessionId: z.string(), id: z.string() }))
+  .output(z.object({ ok: z.literal(true) }))
+  .handler(async ({ input, context: { prisma } }) => {
+    await undoAcceptedAnswer(prisma, input.sessionId, input.id);
+    return { ok: true as const };
+  });
+
+export const hostRouter = { command, acceptAnswer, undoAccept };

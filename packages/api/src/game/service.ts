@@ -238,7 +238,57 @@ export function acceptTypedAnswer(db: Db, sessionId: string, text: string) {
           (a) => normalise(a.text) === normalise(text),
         )
       ) {
-        await tx.acceptedAnswer.create({ data: { questionId, text } });
+        await tx.acceptedAnswer.create({
+          data: { questionId, text, addedBySessionId: sessionId },
+        });
+      }
+      if (session.phase === "locked") await gradeQuestion(tx, questionId);
+    });
+
+    emitChanged(sessionId);
+  });
+}
+
+// Removes an answer the host accepted during this session. Same window as accepting.
+export function undoAcceptedAnswer(
+  db: Db,
+  sessionId: string,
+  acceptedAnswerId: string,
+) {
+  return serialised(sessionId, async () => {
+    const session = await db.session.findUnique({ where: { id: sessionId } });
+    if (!session) throw new ORPCError("NOT_FOUND");
+
+    const questions = await db.question.findMany({
+      where: { quizId: session.quizId },
+      orderBy: { position: "asc" },
+      select: { id: true, timeLimit: true, categoryId: true },
+    });
+
+    const allowed = transition(
+      session.phase,
+      "grade",
+      contextFor(questions, session.currentQuestionId),
+    );
+    if (!allowed.ok)
+      throw new ORPCError("CONFLICT", { message: allowed.reason });
+
+    const questionId = session.currentQuestionId;
+    if (!questionId)
+      throw new ORPCError("CONFLICT", { message: "No current question" });
+
+    await db.$transaction(async (tx) => {
+      const removed = await tx.acceptedAnswer.deleteMany({
+        where: {
+          id: acceptedAnswerId,
+          questionId,
+          addedBySessionId: sessionId,
+        },
+      });
+      if (removed.count === 0) {
+        throw new ORPCError("NOT_FOUND", {
+          message: "That answer wasn't accepted during this session",
+        });
       }
       if (session.phase === "locked") await gradeQuestion(tx, questionId);
     });

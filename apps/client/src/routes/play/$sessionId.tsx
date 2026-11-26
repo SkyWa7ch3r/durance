@@ -7,6 +7,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { api } from "../../lib/orpc";
 import { ORPCError } from "@orpc/client";
 import { useMinWidth } from "../../lib/useMinWidth";
+import { NameEditor } from "../../lib/NameEditor";
 
 const tokenKey = (sessionId: string) => `quiz:token:${sessionId}`;
 
@@ -173,6 +174,10 @@ function PlayerGame({
           <p>
             You're in as <strong>{me?.name}</strong>.
           </p>
+          <NameEditor
+            current={me?.name ?? ""}
+            save={(name) => api.participant.rename({ token, name })}
+          />
           <p className="text-neutral-500">
             Waiting for the host to start… ({state.playerCount} joined)
           </p>

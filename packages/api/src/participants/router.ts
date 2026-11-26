@@ -3,7 +3,11 @@ import { ORPCError } from "@orpc/server";
 import * as z from "zod";
 import { base, protectedBase } from "../middleware";
 import { isNotFound, isUniqueViolation } from "../errors";
-import { PublicParticipantSchema, publicParticipantSelect } from "./utils";
+import {
+  PublicParticipantSchema,
+  publicParticipantSelect,
+  renameParticipant,
+} from "./utils";
 import { serialised } from "../game/queue";
 import { emitChanged } from "../game/events";
 
@@ -196,10 +200,40 @@ const submitAnswer = base
     });
   });
 
+const NewName = z.string().trim().min(1).max(40);
+
+// player: only before the quiz starts
+const renameSelf = base
+  .input(z.object({ token: z.string(), name: NewName }))
+  .output(z.object({ name: z.string() }))
+  .handler(async ({ input, context: { prisma } }) => {
+    const me = await prisma.participant.findUnique({
+      where: { token: input.token },
+      select: { id: true, session: { select: { phase: true } } },
+    });
+    if (!me) throw new ORPCError("NOT_FOUND", { message: "Unknown player" });
+    if (me.session.phase !== "lobby") {
+      throw new ORPCError("CONFLICT", {
+        message: "Names can only be changed before the quiz starts",
+      });
+    }
+    return renameParticipant(prisma, me.id, input.name);
+  });
+
+// host: any time
+const renameAsHost = protectedBase
+  .input(z.object({ id: z.string(), name: NewName }))
+  .output(z.object({ name: z.string() }))
+  .handler(({ input, context: { prisma } }) =>
+    renameParticipant(prisma, input.id, input.name),
+  );
+
 export const participantRouter = {
   join: joinSession,
   rejoin,
   readMany: readParticipants,
   delete: deleteParticipant,
   submitAnswer,
+  rename: renameSelf,
+  renameAsHost,
 };
