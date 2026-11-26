@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import * as z from "zod";
-import { base } from "../base";
+import { base, protectedBase } from "../middleware";
 import { isNotFound, isUniqueViolation } from "../errors";
 import { PublicParticipantSchema, publicParticipantSelect } from "./utils";
 import { serialised } from "../game/queue";
@@ -75,7 +75,7 @@ const rejoin = base
   });
 
 // host
-const readParticipants = base
+const readParticipants = protectedBase
   .input(z.object({ sessionId: z.string() }))
   .output(z.array(PublicParticipantSchema))
   .handler(async (req) =>
@@ -87,7 +87,7 @@ const readParticipants = base
   );
 
 // host: kick
-const deleteParticipant = base
+const deleteParticipant = protectedBase
   .input(z.object({ id: z.string() }))
   .output(z.object({ id: z.string() }))
   .handler(async (req) => {

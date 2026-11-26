@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { ORPCError } from "@orpc/server";
 import * as z from "zod";
-import { base } from "../base";
+import { protectedBase } from "../middleware";
 import { isNotFound } from "../errors";
 import { mediaKind, youtubeIdFrom } from "./kind";
 import { fileNameOf, mediaDir, pathFor } from "./storage";
@@ -46,7 +46,7 @@ const toOutput = (m: Row) => ({
 
 const withUsage = { _count: { select: { questions: true } } } as const;
 
-const readMedia = base
+const readMedia = protectedBase
   .output(z.array(MediaOutput))
   .handler(async ({ context: { prisma } }) =>
     (
@@ -57,7 +57,7 @@ const readMedia = base
     ).map(toOutput),
   );
 
-const upload = base
+const upload = protectedBase
   .input(z.object({ file: z.file().max(MAX_BYTES) }))
   .output(MediaOutput)
   .handler(async ({ input: { file }, context: { prisma } }) => {
@@ -96,7 +96,7 @@ const upload = base
     );
   });
 
-const addYoutube = base
+const addYoutube = protectedBase
   .input(z.object({ url: z.string().trim().min(1).max(300) }))
   .output(MediaOutput)
   .handler(async ({ input, context: { prisma } }) => {
@@ -116,7 +116,7 @@ const addYoutube = base
     );
   });
 
-const deleteMedia = base
+const deleteMedia = protectedBase
   .input(z.object({ id: z.uuidv7() }))
   .output(z.object({ id: z.string() }))
   .handler(async ({ input, context: { prisma } }) => {

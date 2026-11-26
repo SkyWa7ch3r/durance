@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { SessionSchema } from "@quiz/db/zod";
-import { base } from "../base";
+import { protectedBase } from "../middleware";
 import { runCommand, acceptTypedAnswer } from "./service";
 import { COMMANDS } from "./stateMachine";
 
@@ -20,7 +20,7 @@ const HostCommand = z.enum([
   "startCategory",
 ]);
 
-const command = base
+const command = protectedBase
   .input(z.object({ sessionId: z.string(), command: HostCommand }))
   .output(
     z.object({ session: SessionSchema, allowed: z.array(z.enum(COMMANDS)) }),
@@ -29,7 +29,7 @@ const command = base
     runCommand(prisma, input.sessionId, input.command),
   );
 
-const acceptAnswer = base
+const acceptAnswer = protectedBase
   .input(
     z.object({
       sessionId: z.string(),

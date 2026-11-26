@@ -3,8 +3,11 @@ import { serverHandler } from "@quiz/api";
 import { serve } from "@hono/node-server";
 import { attachRealtime } from "@quiz/realtime";
 import { mediaRoutes } from "./media";
+import { authHandler } from "@quiz/api";
 
 const app = new Hono();
+
+app.all("/api/auth/*", (c) => authHandler(c.req.raw));
 
 app.use("/rpc/*", async (c, next) => {
   const { matched, response } = await serverHandler.handle(c.req.raw, {

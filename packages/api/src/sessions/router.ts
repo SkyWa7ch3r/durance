@@ -5,7 +5,7 @@ import {
   SessionPhaseSchema,
   SessionSchema,
 } from "@quiz/db/zod";
-import { base } from "../base";
+import { base, protectedBase } from "../middleware";
 import { isNotFound } from "../errors";
 import {
   SessionSummarySchema,
@@ -14,7 +14,7 @@ import {
 } from "./utils";
 
 // host/admin
-const createSession = base
+const createSession = protectedBase
   .input(
     z.object({
       quizId: z.string(),
@@ -40,7 +40,7 @@ const createSession = base
   });
 
 // host/admin (players get live state over the socket instead)
-const readSession = base
+const readSession = protectedBase
   .input(z.object({ id: z.string() }))
   .output(SessionSummarySchema)
   .handler(async (req) => {
@@ -53,7 +53,7 @@ const readSession = base
   });
 
 // host/admin
-const readSessions = base
+const readSessions = protectedBase
   .input(z.object({ quizId: z.string().optional() }))
   .output(z.array(SessionSummarySchema))
   .handler(async (req) =>
@@ -97,7 +97,7 @@ const lookupSession = base
   });
 
 // host: mode can only change while the session is still in the lobby
-const updateSession = base
+const updateSession = protectedBase
   .input(z.object({ id: z.string(), mode: SessionModeSchema }))
   .output(SessionSchema)
   .handler(async (req) => {
@@ -116,7 +116,7 @@ const updateSession = base
   });
 
 // host/admin
-const deleteSession = base
+const deleteSession = protectedBase
   .input(z.object({ id: z.string() }))
   .output(z.object({ id: z.string() }))
   .handler(async (req) => {

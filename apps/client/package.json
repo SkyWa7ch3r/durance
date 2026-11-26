@@ -19,6 +19,7 @@
     "@quiz/realtime": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-router": "^1.170.46",
+    "better-auth": "^1.7.28",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

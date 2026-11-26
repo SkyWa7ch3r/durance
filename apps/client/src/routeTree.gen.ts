@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HostRouteRouteImport } from './routes/host/route'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as SetupRouteImport } from './routes/setup'
 import { Route as HostIndexRouteImport } from './routes/host/index'
 import { Route as PlaySessionIdRouteImport } from './routes/play/$sessionId'
 import { Route as ScreenSessionIdRouteImport } from './routes/screen/$sessionId'
@@ -29,6 +31,16 @@ const IndexRoute = IndexRouteImport.update({
 const HostRouteRoute = HostRouteRouteImport.update({
   id: '/host',
   path: '/host',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HostIndexRoute = HostIndexRouteImport.update({
@@ -80,6 +92,8 @@ const HostSessionsSessionIdRoute = HostSessionsSessionIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/host': typeof HostRouteRouteWithChildren
+  '/login': typeof LoginRoute
+  '/setup': typeof SetupRoute
   '/play/$sessionId': typeof PlaySessionIdRoute
   '/screen/$sessionId': typeof ScreenSessionIdRoute
   '/host/': typeof HostIndexRoute
@@ -92,6 +106,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/setup': typeof SetupRoute
   '/play/$sessionId': typeof PlaySessionIdRoute
   '/screen/$sessionId': typeof ScreenSessionIdRoute
   '/host': typeof HostIndexRoute
@@ -106,6 +122,8 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/host': typeof HostRouteRouteWithChildren
+  '/login': typeof LoginRoute
+  '/setup': typeof SetupRoute
   '/play/$sessionId': typeof PlaySessionIdRoute
   '/screen/$sessionId': typeof ScreenSessionIdRoute
   '/host/': typeof HostIndexRoute
@@ -121,6 +139,8 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/host'
+    | '/login'
+    | '/setup'
     | '/play/$sessionId'
     | '/screen/$sessionId'
     | '/host/'
@@ -133,6 +153,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/login'
+    | '/setup'
     | '/play/$sessionId'
     | '/screen/$sessionId'
     | '/host'
@@ -146,6 +168,8 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/host'
+    | '/login'
+    | '/setup'
     | '/play/$sessionId'
     | '/screen/$sessionId'
     | '/host/'
@@ -160,6 +184,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   HostRouteRoute: typeof HostRouteRouteWithChildren
+  LoginRoute: typeof LoginRoute
+  SetupRoute: typeof SetupRoute
   PlaySessionIdRoute: typeof PlaySessionIdRoute
   ScreenSessionIdRoute: typeof ScreenSessionIdRoute
 }
@@ -178,6 +204,20 @@ declare module '@tanstack/react-router' {
       path: '/host'
       fullPath: '/host'
       preLoaderRoute: typeof HostRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/host/': {
@@ -273,6 +313,8 @@ const HostRouteRouteWithChildren = HostRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   HostRouteRoute: HostRouteRouteWithChildren,
+  LoginRoute: LoginRoute,
+  SetupRoute: SetupRoute,
   PlaySessionIdRoute: PlaySessionIdRoute,
   ScreenSessionIdRoute: ScreenSessionIdRoute,
 }

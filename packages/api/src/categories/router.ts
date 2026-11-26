@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import * as z from "zod";
-import { base } from "../base";
+import { protectedBase } from "../middleware";
 import {
   isForeignKeyViolation,
   isNotFound,
@@ -31,7 +31,7 @@ const toOutput = ({
   _count: { questions: number };
 }) => ({ ...category, questionCount: _count.questions });
 
-const createCategory = base
+const createCategory = protectedBase
   .input(z.object({ quizId: z.uuidv7(), name }))
   .output(CategoryOutput)
   .handler(async ({ input, context: { prisma } }) => {
@@ -60,7 +60,7 @@ const createCategory = base
     }
   });
 
-const readCategories = base
+const readCategories = protectedBase
   .input(z.object({ quizId: z.uuidv7() }))
   .output(z.array(CategoryOutput))
   .handler(async ({ input, context: { prisma } }) =>
@@ -73,7 +73,7 @@ const readCategories = base
     ).map(toOutput),
   );
 
-const renameCategory = base
+const renameCategory = protectedBase
   .input(z.object({ id: z.uuidv7(), name }))
   .output(CategoryOutput)
   .handler(async ({ input, context: { prisma } }) => {
@@ -97,7 +97,7 @@ const renameCategory = base
   });
 
 // Put the categories in a new order. Questions follow, because the whole quiz is renumbered.
-const reorderCategories = base
+const reorderCategories = protectedBase
   .input(z.object({ quizId: z.uuidv7(), ids: z.array(z.uuidv7()).max(100) }))
   .output(z.array(CategoryOutput))
   .handler(async ({ input, context: { prisma } }) =>
@@ -131,7 +131,7 @@ const reorderCategories = base
     }),
   );
 
-const deleteCategory = base
+const deleteCategory = protectedBase
   .input(z.object({ id: z.uuidv7() }))
   .output(z.object({ id: z.string() }))
   .handler(async ({ input, context: { prisma } }) => {

@@ -5,6 +5,7 @@ import {
   onChanged,
   participantForToken,
   projectState,
+  isHost,
   type Audience,
   type Me,
   type SessionContext,
@@ -63,7 +64,16 @@ export function attachRealtime(
       ) {
         return next(new Error("Bad handshake"));
       }
-      // TODO(auth): anyone can claim "host" and receive the answer key. Fix before real use.
+      if (role === "host") {
+        // Socket.IO hands over the raw Node headers, which Better Auth needs as a Headers object
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(socket.handshake.headers)) {
+          if (typeof value === "string") headers.set(name, value);
+          else if (Array.isArray(value))
+            for (const v of value) headers.append(name, v);
+        }
+        if (!(await isHost(headers))) return next(new Error("Unauthorised"));
+      }
       if (role === "player") {
         const player = token ? await participantForToken(token) : null;
         if (!player || player.sessionId !== sessionId)

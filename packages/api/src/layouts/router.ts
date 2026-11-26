@@ -5,14 +5,14 @@ import {
   LayoutTreeSchema,
   ParticipantTreeSchema,
 } from "@quiz/db/customSchemas";
-import { base } from "../base";
+import { protectedBase } from "../middleware";
 import { isNotFound } from "../errors";
 import { LayoutOutputSchema, toLayout } from "./utils";
 
 const name = z.string().trim().min(1).max(80);
 const columns = z.number().int().min(1).max(4);
 
-const createLayout = base
+const createLayout = protectedBase
   .input(
     z.object({
       name,
@@ -28,7 +28,7 @@ const createLayout = base
     toLayout(await prisma.layout.create({ data: input })),
   );
 
-const readLayout = base
+const readLayout = protectedBase
   .input(z.object({ id: z.uuidv7() }))
   .output(LayoutOutputSchema)
   .handler(async ({ input, context: { prisma } }) => {
@@ -37,7 +37,7 @@ const readLayout = base
     return toLayout(layout);
   });
 
-const readLayouts = base
+const readLayouts = protectedBase
   .output(z.array(LayoutOutputSchema))
   .handler(async ({ context: { prisma } }) =>
     (await prisma.layout.findMany({ orderBy: { createdAt: "asc" } })).map(
@@ -45,7 +45,7 @@ const readLayouts = base
     ),
   );
 
-const updateLayout = base
+const updateLayout = protectedBase
   .input(
     z.object({
       id: z.uuidv7(),
@@ -68,7 +68,7 @@ const updateLayout = base
     }
   });
 
-const deleteLayout = base
+const deleteLayout = protectedBase
   .input(z.object({ id: z.uuidv7() }))
   .output(z.object({ id: z.string() }))
   .handler(async ({ input, context: { prisma } }) => {

@@ -10,6 +10,7 @@ export default defineConfig({
       "/rpc": "http://localhost:3000",
       "/socket.io": { target: "http://localhost:3000", ws: true },
       "/media": "http://localhost:3000",
+      "/api/auth": "http://localhost:3000",
     },
     allowedHosts: ["localhost", "guilty-spark", ".maethrillian.dev"],
   },

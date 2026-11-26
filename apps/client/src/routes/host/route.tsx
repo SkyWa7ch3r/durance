@@ -1,14 +1,39 @@
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  Outlet,
+  redirect,
+  useNavigate,
+} from "@tanstack/react-router";
+import { authClient } from "../../lib/auth";
 
 export const Route = createFileRoute("/host")({
+  beforeLoad: async ({ location }) => {
+    const { data } = await authClient.getSession();
+    if (!data)
+      throw redirect({ to: "/login", search: { redirect: location.href } });
+  },
   component: HostLayout,
 });
 
 function HostLayout() {
+  const navigate = useNavigate();
+
+  async function signOut() {
+    await authClient.signOut();
+    await navigate({ to: "/login" });
+  }
   return (
     <div className="flex h-dvh flex-col">
       <header className="shrink-0 border-b px-6 py-3 font-semibold">
         Quiz host
+        <button
+          type="button"
+          className="text-sm font-normal underline"
+          onClick={signOut}
+        >
+          Sign out
+        </button>
       </header>
 
       <div className="flex min-h-0 flex-1">

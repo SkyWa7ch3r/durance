@@ -4,7 +4,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./zod": "./src/generated/zod/schemas.ts",
-    "./customSchemas": "./src/customSchemas.ts"
+    "./customSchemas": "./src/customSchemas.ts",
+    "./auth": "./src/auth.ts"
   },
   "scripts": {
     "lint": "oxlint",
@@ -15,8 +16,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@better-auth/prisma-adapter": "^1.7.28",
     "@prisma/adapter-better-sqlite3": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "better-auth": "^1.7.28",
     "better-sqlite3": "^13.2.0",
     "dotenv": "^18.0.10",
     "zod": "^4.6.7"

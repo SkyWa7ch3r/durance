@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import * as z from "zod";
 import { QuestionKindSchema } from "@quiz/db/zod";
-import { base } from "../base";
+import { protectedBase } from "../middleware";
 import { isForeignKeyViolation, isNotFound } from "../errors";
 import {
   QuestionWithAnswersSchema,
@@ -29,7 +29,7 @@ const CreateQuestionInput = z
   })
   .superRefine(checkAnswerShape);
 
-const createQuestion = base
+const createQuestion = protectedBase
   .input(CreateQuestionInput)
   .output(QuestionWithAnswersSchema)
   .handler(async ({ input, context: { prisma } }) => {
@@ -94,7 +94,7 @@ const createQuestion = base
     }
   });
 
-const readQuestion = base
+const readQuestion = protectedBase
   .input(z.object({ id: z.uuidv7() }))
   .output(QuestionWithAnswersSchema)
   .handler(async ({ input, context: { prisma } }) => {
@@ -107,7 +107,7 @@ const readQuestion = base
     return question;
   });
 
-const readQuestions = base
+const readQuestions = protectedBase
   .input(z.object({ quizId: z.uuidv7() }))
   .output(z.array(QuestionWithAnswersSchema))
   .handler(async ({ input, context: { prisma } }) =>
@@ -138,7 +138,7 @@ const UpdateQuestionInput = z.object({
     .optional(),
 });
 
-const updateQuestion = base
+const updateQuestion = protectedBase
   .input(UpdateQuestionInput)
   .output(QuestionWithAnswersSchema)
   .handler(async ({ input, context: { prisma } }) => {
@@ -233,7 +233,7 @@ const updateQuestion = base
     });
   });
 
-const deleteQuestion = base
+const deleteQuestion = protectedBase
   .input(z.object({ id: z.uuidv7() }))
   .output(z.object({ id: z.string() }))
   .handler(async ({ input, context: { prisma } }) => {

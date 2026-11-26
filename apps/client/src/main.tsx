@@ -7,6 +7,8 @@ import "./index.css";
 
 const router = createRouter({ routeTree });
 
+window.addEventListener("auth-expired", () => void router.invalidate());
+
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
