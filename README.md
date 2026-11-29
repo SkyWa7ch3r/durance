@@ -1,3 +1,4 @@
+![Durance Logo](https://github.com/SkyWa7ch3r/durance/blob/main/apps/client/public/icon-192.png?raw=true)
 # Durance
 
 A self-hosted live quiz for a room of people. One host runs it from a control panel, the questions show on a projector, and everyone else plays on their phone or laptop.
