@@ -3,7 +3,7 @@ import {
   DEFAULT_PARTICIPANT_TREE,
   LayoutTreeSchema,
   ParticipantTreeSchema,
-} from "@quiz/db/customSchemas";
+} from "@durance/db/customSchemas";
 
 export const LayoutOutputSchema = z.object({
   id: z.string(),

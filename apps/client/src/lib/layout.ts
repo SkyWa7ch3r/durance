@@ -1,4 +1,4 @@
-import type { LayoutNode, Widget } from "@quiz/db/customSchemas";
+import type { LayoutNode, Widget } from "@durance/db/customSchemas";
 
 export type { LayoutNode, Widget };
 

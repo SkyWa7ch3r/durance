@@ -1,5 +1,5 @@
-import type { Prisma } from "@quiz/db";
-import type { QuestionKind } from "@quiz/db/zod";
+import type { Prisma } from "@durance/db";
+import type { QuestionKind } from "@durance/db/zod";
 
 // Lowercase, strip accents and punctuation, collapse whitespace.
 export function normalise(s: string) {

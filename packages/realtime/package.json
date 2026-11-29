@@ -1,5 +1,5 @@
 {
-  "name": "@quiz/realtime",
+  "name": "@durance/realtime",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,10 +10,10 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@quiz/api": "workspace:*",
+    "@durance/api": "workspace:*",
     "socket.io": "^4.8.4"
   },
   "devDependencies": {
-    "@quiz/tsconfig": "workspace:*"
+    "@durance/tsconfig": "workspace:*"
   }
 }

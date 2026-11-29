@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SessionPhase } from "@quiz/db/zod";
+import type { SessionPhase } from "@durance/db/zod";
 import {
   allowedCommands,
   COMMANDS,

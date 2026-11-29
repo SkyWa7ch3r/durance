@@ -1,5 +1,5 @@
 {
-  "name": "@quiz/db",
+  "name": "@durance/db",
   "private": "true",
   "exports": {
     ".": "./src/index.ts",
@@ -25,7 +25,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@quiz/tsconfig": "workspace:*",
+    "@durance/tsconfig": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "prisma": "^7.10.1",
     "prisma-zod-generator": "^3.3.1",

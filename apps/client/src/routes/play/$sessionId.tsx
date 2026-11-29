@@ -1,8 +1,11 @@
 import { useEffect, useState, type ReactNode, type SubmitEvent } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { ORPCError } from "@orpc/client";
-import type { Me, SessionState } from "@quiz/api";
-import { DEFAULT_PARTICIPANT_TREE, type Widget } from "@quiz/db/customSchemas";
+import type { Me, SessionState } from "@durance/api";
+import {
+  DEFAULT_PARTICIPANT_TREE,
+  type Widget,
+} from "@durance/db/customSchemas";
 import { stacked } from "../../lib/layout";
 import { AnswerGrid, isTrueFalse, LayoutView } from "../../lib/quizView";
 import { NameEditor } from "../../lib/NameEditor";
@@ -760,7 +763,7 @@ function ResultBanner({
   return (
     <div
       role="status"
-      className={`mx-5 mt-4 flex shrink-0 animate-pop items-center gap-4 rounded-[20px] p-4 ${
+      className={`mx-5 mt-4 flex shrink-0 animate-pop items-center gap-4 rounded-card p-4 ${
         right ? "bg-quiz-sky text-quiz-dark" : "bg-white/10 text-white"
       }`}
     >

@@ -10,7 +10,7 @@ import {
   type Me,
   type SessionContext,
   type SessionState,
-} from "@quiz/api";
+} from "@durance/api";
 
 export type Role = Audience;
 

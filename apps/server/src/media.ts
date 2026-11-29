@@ -3,7 +3,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { Hono } from "hono";
-import { mediaDir, MEDIA_TYPES } from "@quiz/api";
+import { mediaDir, MEDIA_TYPES } from "@durance/api";
 import { parseRange } from "./range";
 
 // <sha256>.<extension> and nothing else, which also rules out path traversal

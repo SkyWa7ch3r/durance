@@ -1,4 +1,4 @@
-import type { Prisma } from "@quiz/db";
+import type { Prisma } from "@durance/db";
 
 export type Placed = {
   id: string;

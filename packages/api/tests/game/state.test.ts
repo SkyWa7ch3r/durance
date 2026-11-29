@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SessionPhase } from "@quiz/db/zod";
+import type { SessionPhase } from "@durance/db/zod";
 import { projectState, type SessionContext } from "../../src/game/state";
 
 const ctx = (phase: SessionPhase): SessionContext =>

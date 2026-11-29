@@ -1,6 +1,6 @@
 import { ORPCError, os } from "@orpc/server";
-import { prisma } from "@quiz/db";
-import { auth } from "@quiz/db/auth";
+import { prisma } from "@durance/db";
+import { auth } from "@durance/db/auth";
 
 export interface ApiContext {
   headers: Headers;

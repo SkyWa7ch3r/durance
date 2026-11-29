@@ -1,5 +1,5 @@
 {
-  "name": "@quiz/api",
+  "name": "@durance/api",
   "version": "1.0.0",
   "description": "",
   "exports": {
@@ -18,11 +18,11 @@
   "dependencies": {
     "@orpc/client": "2.0.0-beta.50",
     "@orpc/server": "2.0.0-beta.50",
-    "@quiz/db": "workspace:*",
+    "@durance/db": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@quiz/tsconfig": "workspace:*",
+    "@durance/tsconfig": "workspace:*",
     "oxlint": "^1.93.0",
     "typescript": "~7.0.2",
     "vitest": "^5.1.1"

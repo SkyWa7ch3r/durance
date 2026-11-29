@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { PublicQuestion, SessionState } from "@quiz/api";
+import type { PublicQuestion, SessionState } from "@durance/api";
 
 type Media = NonNullable<PublicQuestion["media"]>;
 type Playback = SessionState["playback"];
@@ -321,7 +321,7 @@ function Waveform({
         aria-label="Audio waveform"
         className="h-5/6 min-w-0 flex-1"
       />
-      <div className="flex w-[150px] shrink-0 flex-col gap-1.5 tabular-nums">
+      <div className="flex w-37.5 shrink-0 flex-col gap-1.5 tabular-nums">
         <div className="text-[44px] leading-none font-bold">{fmt(elapsed)}</div>
         {total > 0 && (
           <div className="text-2xl leading-none text-quiz-muted">

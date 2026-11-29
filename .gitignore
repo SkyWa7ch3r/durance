@@ -39,3 +39,8 @@ dist-ssr
 # Data
 apps/server/media
 data/
+!data/README.md
+
+# Keep environment variables out of version control
+.env
+

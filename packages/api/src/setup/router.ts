@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import * as z from "zod";
-import { completeSetup, setupNeeded } from "@quiz/db/auth";
+import { completeSetup, setupNeeded } from "@durance/db/auth";
 import { base } from "../middleware";
 
 const status = base

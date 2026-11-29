@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { SessionSchema } from "@quiz/db/zod";
+import { SessionSchema } from "@durance/db/zod";
 
 export const SessionSummarySchema = SessionSchema.extend({
   quizTitle: z.string(),

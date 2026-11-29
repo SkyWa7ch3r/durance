@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import * as z from "zod";
-import { QuizSchema, QuizStatusSchema } from "@quiz/db/zod";
+import { QuizSchema, QuizStatusSchema } from "@durance/db/zod";
 import { protectedBase } from "../middleware";
 import { isNotFound, isUniqueViolation } from "../errors";
 import { QuizWithQuestionsSchema, quizWithQuestionsInclude } from "./utils";

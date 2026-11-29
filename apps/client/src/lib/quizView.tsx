@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { LayoutNode, Widget } from "@quiz/db/customSchemas";
+import type { LayoutNode, Widget } from "@durance/db/customSchemas";
 
 export function LayoutView({
   node,

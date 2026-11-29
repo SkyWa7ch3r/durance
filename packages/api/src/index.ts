@@ -7,7 +7,7 @@ import { onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import type { RouterClient } from "@orpc/server";
 import { hostRouter } from "./game/router";
-import { prisma } from "@quiz/db";
+import { prisma } from "@durance/db";
 import { resumeTimers } from "./game/service";
 import * as state from "./game/state";
 import { categoryRouter } from "./categories/router";
@@ -15,8 +15,8 @@ import { setupRouter } from "./setup/router";
 import { mediaRouter } from "./media/router";
 export { mediaDir } from "./media/storage";
 export { MEDIA_TYPES } from "./media/types";
-import { auth } from "@quiz/db/auth";
-import { prepareSetup } from "@quiz/db/auth";
+import { auth } from "@durance/db/auth";
+import { prepareSetup } from "@durance/db/auth";
 
 // Gets the one time code from the
 await prepareSetup();

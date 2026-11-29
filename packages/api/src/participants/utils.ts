@@ -1,5 +1,5 @@
-import { ParticipantSchema } from "@quiz/db/zod";
-import type { prisma as Db } from "@quiz/db";
+import { ParticipantSchema } from "@durance/db/zod";
+import type { prisma as Db } from "@durance/db";
 import { emitChanged } from "../game/events";
 import { isNotFound, isUniqueViolation } from "../errors";
 import { ORPCError } from "@orpc/server";

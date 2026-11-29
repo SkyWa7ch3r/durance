@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
-import type { prisma } from "@quiz/db";
-import type { SessionPhase } from "@quiz/db/zod";
+import type { prisma } from "@durance/db";
+import type { SessionPhase } from "@durance/db/zod";
 import { emitChanged } from "./events";
 import { gradeQuestion, normalise } from "./grading";
 import { applyMedia, forget } from "./playback";

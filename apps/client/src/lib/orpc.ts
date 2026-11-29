@@ -1,4 +1,4 @@
-import type { Client } from "@quiz/api";
+import type { Client } from "@durance/api";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 

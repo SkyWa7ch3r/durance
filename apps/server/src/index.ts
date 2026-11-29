@@ -1,9 +1,9 @@
-import { Hono } from "hono";
-import { serverHandler } from "@quiz/api";
+import { authHandler, serverHandler } from "@durance/api";
+import { attachRealtime } from "@durance/realtime";
 import { serve } from "@hono/node-server";
-import { attachRealtime } from "@quiz/realtime";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono } from "hono";
 import { mediaRoutes } from "./media";
-import { authHandler } from "@quiz/api";
 
 const app = new Hono();
 
@@ -26,5 +26,20 @@ app.use("/rpc/*", async (c, next) => {
 
 app.route("/media", mediaRoutes);
 
-const server = serve({ fetch: app.fetch, port: 3000 });
+if (process.env.NODE_ENV === "production") {
+  const clientDir = process.env.CLIENT_DIR ?? "../client/dist";
+
+  // Built files carry a hash in their name, so they can be cached for a year
+  app.use("/assets/*", async (c, next) => {
+    await next();
+    if (c.res.ok)
+      c.res.headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  });
+  app.use("/*", serveStatic({ root: clientDir }));
+  // Anything else is a page route (/host/quizzes, /play/...), which the app handles itself
+  app.get("*", serveStatic({ root: clientDir, path: "index.html" }));
+}
+
+const port = Number(process.env.PORT ?? 11111);
+const server = serve({ fetch: app.fetch, port });
 attachRealtime(server);

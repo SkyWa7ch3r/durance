@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { SessionSchema } from "@quiz/db/zod";
+import { SessionSchema } from "@durance/db/zod";
 import { protectedBase } from "../middleware";
 import { runCommand, acceptTypedAnswer, undoAcceptedAnswer } from "./service";
 import { COMMANDS } from "./stateMachine";

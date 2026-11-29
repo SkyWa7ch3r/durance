@@ -1,7 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { QRCodeSVG } from "qrcode.react";
-import type { SessionState } from "@quiz/api";
+import type { SessionState } from "@durance/api";
 import { api } from "../../../lib/orpc";
 import { useSession } from "../../../lib/useSession";
 

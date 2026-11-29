@@ -1,8 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { QRCodeSVG } from "qrcode.react";
-import type { PublicQuestion, SessionState } from "@quiz/api";
-import { DEFAULT_PARTICIPANT_TREE, type Widget } from "@quiz/db/customSchemas";
+import type { PublicQuestion, SessionState } from "@durance/api";
+import {
+  DEFAULT_PARTICIPANT_TREE,
+  type Widget,
+} from "@durance/db/customSchemas";
 import { presets } from "../../lib/layout";
 import { AnswerGrid, isTrueFalse, LayoutView } from "../../lib/quizView";
 import { MediaPlayer } from "../../lib/MediaPlayer";
@@ -12,7 +15,7 @@ export const Route = createFileRoute("/screen/$sessionId")({
   component: Screen,
 });
 
-const EVENT_LABEL = "HTTP 418 hour";
+const EVENT_LABEL = "Durance Quiz";
 
 // The design is drawn at 1920 × 1080. The stage keeps that size and scales to fit the window,
 // so every pixel value below is the design's, at any resolution.

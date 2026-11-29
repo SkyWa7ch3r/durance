@@ -1,5 +1,5 @@
 {
-  "name": "@quiz/server",
+  "name": "@durance/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -8,17 +8,18 @@
     "check": "tsc --noEmit",
     "lint": "oxlint",
     "build": "tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "start": "tsx src/index.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.8",
-    "@quiz/api": "workspace:*",
-    "@quiz/realtime": "workspace:*",
+    "@durance/api": "workspace:*",
+    "@durance/realtime": "workspace:*",
     "hono": "^4.13.18",
     "socket.io": "^4.8.4"
   },
   "devDependencies": {
-    "@quiz/tsconfig": "workspace:*",
+    "@durance/tsconfig": "workspace:*",
     "tsx": "^4.23.15",
     "vitest": "^5.1.1"
   }

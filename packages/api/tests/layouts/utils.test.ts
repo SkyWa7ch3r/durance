@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PARTICIPANT_TREE } from "@quiz/db/customSchemas";
+import { DEFAULT_PARTICIPANT_TREE } from "@durance/db/customSchemas";
 import { toLayout } from "../../src/layouts/utils";
 
 const w = (widget: string) => ({ type: "widget", widget });

@@ -4,7 +4,7 @@ import {
   DEFAULT_PARTICIPANT_TREE,
   LayoutTreeSchema,
   ParticipantTreeSchema,
-} from "@quiz/db/customSchemas";
+} from "@durance/db/customSchemas";
 import { protectedBase } from "../middleware";
 import { isNotFound } from "../errors";
 import { LayoutOutputSchema, toLayout } from "./utils";

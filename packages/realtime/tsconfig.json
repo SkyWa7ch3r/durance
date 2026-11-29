@@ -1,4 +1,4 @@
 {
-  "extends": "@quiz/tsconfig",
+  "extends": "@durance/tsconfig",
   "include": ["src"]
 }

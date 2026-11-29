@@ -1,5 +1,5 @@
 {
-  "name": "@quiz/tsconfig",
+  "name": "@durance/tsconfig",
   "private": true,
   "main": "tsconfig.json",
   "keywords": [],

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
-import type { Me, SessionState } from "@quiz/api";
+import type { Me, SessionState } from "@durance/api";
 import type {
   ClientToServerEvents,
   Role,
   ServerToClientEvents,
-} from "@quiz/realtime";
+} from "@durance/realtime";
 
 export function useSession(sessionId: string, role: Role, token?: string) {
   const [state, setState] = useState<SessionState | null>(null);

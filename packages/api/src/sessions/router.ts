@@ -4,7 +4,7 @@ import {
   SessionModeSchema,
   SessionPhaseSchema,
   SessionSchema,
-} from "@quiz/db/zod";
+} from "@durance/db/zod";
 import { base, protectedBase } from "../middleware";
 import { isNotFound } from "../errors";
 import {

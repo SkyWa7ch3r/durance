@@ -1,4 +1,4 @@
-import type { SessionPhase } from "@quiz/db/zod";
+import type { SessionPhase } from "@durance/db/zod";
 
 export type Playback = {
   status: "playing" | "paused";

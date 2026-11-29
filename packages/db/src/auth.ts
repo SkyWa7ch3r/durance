@@ -35,9 +35,6 @@ export const auth = betterAuth({
     user: {
       create: {
         before: async () => {
-          console.log("hook: user create", {
-            inSetup: !!setupScope.getStore(),
-          });
           if (!setupScope.getStore() || (await prisma.authUser.count()) > 0) {
             throw new APIError("FORBIDDEN", { message: "Sign-up is closed" });
           }
@@ -104,7 +101,7 @@ export async function completeSetup(
     auth.api.signUpEmail({
       headers,
       body: {
-        email: "host@quiz.local", // Better Auth needs one, and with a single host it's a placeholder
+        email: "host@durance.local", // Better Auth needs one, and with a single host it's a placeholder
         name: input.username,
         username: input.username,
         password: input.password,

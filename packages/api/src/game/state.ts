@@ -1,6 +1,6 @@
-import type { prisma } from "@quiz/db";
-import type { LayoutNode } from "@quiz/db/customSchemas";
-import type { SessionPhase, QuestionKind } from "@quiz/db/zod";
+import type { prisma } from "@durance/db";
+import type { LayoutNode } from "@durance/db/customSchemas";
+import type { SessionPhase, QuestionKind } from "@durance/db/zod";
 import { toLayout } from "../layouts/utils";
 import { allowedFor } from "./service";
 import type { Command } from "./stateMachine";

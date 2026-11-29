@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import * as z from "zod";
-import { QuestionKindSchema } from "@quiz/db/zod";
+import { QuestionKindSchema } from "@durance/db/zod";
 import { protectedBase } from "../middleware";
 import { isForeignKeyViolation, isNotFound } from "../errors";
 import {

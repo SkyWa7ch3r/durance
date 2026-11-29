@@ -1,5 +1,10 @@
 import * as z from "zod";
-import { AcceptedAnswerSchema, OptionSchema, QuestionSchema, QuizSchema } from "@quiz/db/zod";
+import {
+  AcceptedAnswerSchema,
+  OptionSchema,
+  QuestionSchema,
+  QuizSchema,
+} from "@durance/db/zod";
 
 export const QuizWithQuestionsSchema = QuizSchema.extend({
   questions: z.array(
@@ -13,6 +18,9 @@ export const QuizWithQuestionsSchema = QuizSchema.extend({
 export const quizWithQuestionsInclude = {
   questions: {
     orderBy: { position: "asc" },
-    include: { options: { orderBy: { position: "asc" } }, acceptedAnswers: true },
+    include: {
+      options: { orderBy: { position: "asc" } },
+      acceptedAnswers: true,
+    },
   },
 } as const;

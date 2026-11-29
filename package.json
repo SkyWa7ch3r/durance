@@ -9,9 +9,9 @@
     "check": "pnpm -r --parallel check",
     "lint": "pnpm -r --parallel lint",
     "test" : "pnpm -r --parallel test",
-    "generate": "pnpm --filter @quiz/db generate",
-    "migrate": "pnpm --filter @quiz/db migrate",
-    "reset" : "pnpm --filter @quiz/db reset"
+    "generate": "pnpm --filter @durance/db generate",
+    "migrate": "pnpm --filter @durance/db migrate",
+    "reset" : "pnpm --filter @durance/db reset"
   },
   "keywords": [],
   "author": "",

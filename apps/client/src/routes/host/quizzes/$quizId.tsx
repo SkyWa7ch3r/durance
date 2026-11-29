@@ -17,8 +17,8 @@ import {
   DEFAULT_PARTICIPANT_TREE,
   type LayoutNode,
   type Widget,
-} from "@quiz/db/customSchemas";
-import type { QuestionKind } from "@quiz/db/zod";
+} from "@durance/db/customSchemas";
+import type { QuestionKind } from "@durance/db/zod";
 import { presets, stacked } from "../../../lib/layout";
 import { AnswerGrid, LayoutView } from "../../../lib/quizView";
 import { api } from "../../../lib/orpc";
