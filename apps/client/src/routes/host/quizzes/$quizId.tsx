@@ -134,14 +134,18 @@ function QuizEditor() {
   const [accepted, setAccepted] = useState<string[]>([""]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const mediaInput = useRef<HTMLInputElement>(null);
+  const [uploadingName, setUploadingName] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   // ---- the layout preview ----
   const layout = layouts.find((l) => l.id === layoutId);
   const mediaItem = media.find((m) => m.id === mediaId);
   const participantTree = layout?.participant ?? DEFAULT_PARTICIPANT_TREE;
   // The same rule the live projector uses: no media means the participant arrangement
+  const defaultProjector = Object.values(presets)[0]; // any preset works as the fallback
   const projectorTree = mediaItem
-    ? (layout?.projector ?? presets["Default"])
+    ? (layout?.projector ?? defaultProjector)
     : participantTree;
   const projectorColumns = mediaItem
     ? (layout?.projectorColumns ?? 1)
@@ -312,6 +316,21 @@ function QuizEditor() {
       await router.invalidate();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
+    }
+  }
+
+  async function uploadMedia(file: File) {
+    setUploadError(null);
+    setUploadingName(file.name);
+    try {
+      const created = await api.media.upload({ file });
+      await router.invalidate(); // reloads the media list, and keeps the form as it is
+      setMediaId(created.id);
+    } catch (e) {
+      setUploadError(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setUploadingName(null);
+      if (mediaInput.current) mediaInput.current.value = "";
     }
   }
 
@@ -706,12 +725,34 @@ function QuizEditor() {
                     </select>
                   </div>
                   <div className="flex w-full flex-col gap-2">
-                    <label
-                      htmlFor="media"
-                      className="text-[15px] font-semibold"
-                    >
-                      Media
-                    </label>
+                    <div className="flex items-center justify-between gap-3">
+                      <label
+                        htmlFor="media"
+                        className="text-[15px] font-semibold"
+                      >
+                        Media
+                      </label>
+                      <button
+                        type="button"
+                        className="min-w-0 truncate text-sm font-semibold text-quiz-sky"
+                        disabled={!!uploadingName}
+                        onClick={() => mediaInput.current?.click()}
+                      >
+                        {uploadingName
+                          ? `Uploading ${uploadingName}…`
+                          : "Upload new"}
+                      </button>
+                      <input
+                        ref={mediaInput}
+                        type="file"
+                        accept="audio/*,.opus,video/*,image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void uploadMedia(file);
+                        }}
+                      />
+                    </div>
                     <select
                       id="media"
                       className="field"
@@ -725,6 +766,11 @@ function QuizEditor() {
                         </option>
                       ))}
                     </select>
+                    {uploadError && (
+                      <p role="alert" className="text-sm text-red-300">
+                        {uploadError}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -1180,7 +1226,7 @@ function UncategorisedRow({
       <button
         type="button"
         onClick={onSelect}
-        className={`flex min-h-[52px] w-full items-center gap-3 rounded-[14px] px-3.5 text-left ${
+        className={`flex min-h-13 w-full items-center gap-3 rounded-[14px] px-3.5 text-left ${
           drop.isDropTarget
             ? "border-2 border-dashed border-quiz-sky"
             : selected

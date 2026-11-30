@@ -563,7 +563,7 @@ function QuestionScreen({
 }) {
   const hasMedia = !!q.media;
   const tree = hasMedia
-    ? (q.layout?.projector ?? presets["Default"])
+    ? (q.layout?.projector ?? Object.values(presets)[0])
     : (q.layout?.participant ?? DEFAULT_PARTICIPANT_TREE);
   const columns = hasMedia
     ? (q.layout?.projectorColumns ?? 1)
