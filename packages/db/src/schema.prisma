@@ -223,6 +223,7 @@ model Category {
   name        String
   position    Int
   description String?
+  icon        String?
   questions   Question[]
 
   @@unique([quizId, name])

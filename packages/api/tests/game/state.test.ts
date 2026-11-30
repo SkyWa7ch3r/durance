@@ -93,7 +93,7 @@ describe("rounds", () => {
     media: null,
     layout: null,
     categoryId: category,
-    category: { name: category, description: `About ${category}` },
+    category: { name: category, description: `About ${category}`, icon: null },
     options: [{ id: `${id}-o`, position: 0, text: "x", isCorrect: true }],
     acceptedAnswers: [],
   });
@@ -130,6 +130,7 @@ describe("rounds", () => {
       seconds: 30, // the round's only question has a 30 second limit
       media: [], // and no media
       description: "About B",
+      icon: null,
     });
   });
 

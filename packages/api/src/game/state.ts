@@ -54,6 +54,7 @@ export type Round = {
   seconds: number | null; // when every question in the round has the same time limit
   media: MediaKind[]; // the kinds of media the round uses
   description?: string | null;
+  icon: string | null;
 };
 
 export type HostAnswer = {
@@ -159,7 +160,7 @@ export async function loadSession(db: Db, sessionId: string) {
       acceptedAnswers: true,
       media: true,
       layout: true,
-      category: { select: { name: true, description: true } },
+      category: { select: { name: true, description: true, icon: true } },
     },
   });
 
@@ -257,7 +258,12 @@ const QUESTION_PHASES: SessionPhase[] = [
 ];
 
 function categoryOrder(questions: Q[]) {
-  const order: { id: string; name: string; description: string | null }[] = [];
+  const order: {
+    id: string;
+    name: string;
+    description: string | null;
+    icon: string | null;
+  }[] = [];
   for (const q of questions) {
     if (
       q.categoryId &&
@@ -268,6 +274,7 @@ function categoryOrder(questions: Q[]) {
         id: q.categoryId,
         name: q.category.name,
         description: q.category.description,
+        icon: q.category.icon,
       });
     }
   }
@@ -288,6 +295,7 @@ function roundOf(questions: Q[], current: Q | null): Round | null {
   return {
     name: order[position].name,
     description: order[position].description,
+    icon: order[position].icon,
     number: position + 1,
     count: order.length,
     questionCount: inRound.length,

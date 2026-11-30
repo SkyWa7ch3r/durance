@@ -13,12 +13,14 @@ import type {
 } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { move } from "@dnd-kit/helpers";
+import { iconNames } from "lucide-react/dynamic";
 import {
   DEFAULT_PARTICIPANT_TREE,
   type LayoutNode,
   type Widget,
 } from "@durance/db/customSchemas";
 import type { QuestionKind } from "@durance/db/zod";
+import { CategoryIcon, isIconName } from "../../../lib/CategoryIcon";
 import { presets, stacked } from "../../../lib/layout";
 import { AnswerGrid, LayoutView } from "../../../lib/quizView";
 import { api } from "../../../lib/orpc";
@@ -80,6 +82,13 @@ function QuizEditor() {
   const selectedCategory = categories.find((c) => c.id === selected);
   const selectedName = selectedCategory?.name ?? "Uncategorised";
 
+  // When set, the right-hand card edits this category in place of a question
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(
+    null,
+  );
+  const editingCategory =
+    categories.find((c) => c.id === editingCategoryId) ?? null;
+
   const questionsById = new Map(quiz.questions.map((q) => [q.id, q]));
   const inSelected = quiz.questions.filter(
     (q) => (q.categoryId ?? "") === selected,
@@ -118,13 +127,13 @@ function QuizEditor() {
   const [categoryId, setCategoryId] = useState(selected);
   const [kind, setKind] = useState<QuestionKind>("single");
   const [prompt, setPrompt] = useState("");
+  const [explanation, setExplanation] = useState("");
   const [timeLimit, setTimeLimit] = useState(30);
   const [points, setPoints] = useState(1);
   const [options, setOptions] = useState<Option[]>(blankOptions);
   const [accepted, setAccepted] = useState<string[]>([""]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [explanation, setExplanation] = useState("");
 
   // ---- the layout preview ----
   const layout = layouts.find((l) => l.id === layoutId);
@@ -161,21 +170,23 @@ function QuizEditor() {
     setCategoryId(forCategory);
     setKind("single");
     setPrompt("");
+    setExplanation("");
     setTimeLimit(30);
     setPoints(1);
     setOptions(blankOptions());
     setAccepted([""]);
     setError(null);
-    setExplanation("");
   }
 
   function startEdit(q: Question) {
+    setEditingCategoryId(null);
     setEditingId(q.id);
     setLayoutId(q.layoutId ?? "");
     setMediaId(q.mediaId ?? "");
     setCategoryId(q.categoryId ?? "");
     setKind(q.kind);
     setPrompt(q.prompt);
+    setExplanation(q.explanation ?? "");
     setTimeLimit(q.timeLimit);
     setPoints(q.points);
     setOptions(
@@ -187,10 +198,10 @@ function QuizEditor() {
       q.acceptedAnswers.length ? q.acceptedAnswers.map((a) => a.text) : [""],
     );
     setError(null);
-    setExplanation(q.explanation ?? "");
   }
 
   function selectCategory(id: string) {
+    if (id !== editingCategoryId) setEditingCategoryId(null);
     setPicked(id);
     resetForm(id);
   }
@@ -230,6 +241,7 @@ function QuizEditor() {
     const values = {
       kind,
       prompt: prompt.trim(),
+      explanation: explanation.trim() || null,
       timeLimit,
       points,
       layoutId: layoutId || null,
@@ -243,7 +255,6 @@ function QuizEditor() {
               .map((o) => ({ text: o.text.trim(), isCorrect: o.isCorrect })),
       acceptedAnswers:
         kind === "text" ? accepted.map((a) => a.trim()).filter(Boolean) : [],
-      explanation: explanation.trim() || null,
     };
 
     try {
@@ -267,12 +278,12 @@ function QuizEditor() {
         await api.question.update({
           id: editing.id,
           prompt: values.prompt,
+          explanation: values.explanation,
           timeLimit: values.timeLimit,
           points: values.points,
           layoutId: values.layoutId,
           mediaId: values.mediaId,
           categoryId: values.categoryId,
-          explanation: values.explanation,
           ...(before !== JSON.stringify(answers) && { answers }),
         });
       } else {
@@ -499,8 +510,10 @@ function QuizEditor() {
                       index={index}
                       selected={selected === id}
                       onSelect={() => selectCategory(id)}
+                      onEdit={() => setEditingCategoryId(id)}
                       onDeleted={() => {
                         setPicked(null);
+                        setEditingCategoryId(null);
                         resetForm(
                           categories.find((c) => c.id !== id)?.id ?? "",
                         );
@@ -518,7 +531,10 @@ function QuizEditor() {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => resetForm()}
+                  onClick={() => {
+                    setEditingCategoryId(null);
+                    resetForm();
+                  }}
                 >
                   Add question
                 </button>
@@ -542,7 +558,7 @@ function QuizEditor() {
                         key={id}
                         question={q}
                         index={index}
-                        active={id === editingId}
+                        active={id === editingId && !editingCategory}
                         mediaName={
                           media.find((m) => m.id === q.mediaId)?.filename
                         }
@@ -555,33 +571,49 @@ function QuizEditor() {
             </section>
           </div>
 
-          {/* the editor */}
-          <form
-            onSubmit={onSubmit}
-            className="card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-0"
-          >
-            <div className="flex shrink-0 flex-col gap-1 px-6 py-5">
-              <h2 className="text-[22px] font-bold">
-                {editing ? "Edit question" : "New question"}
-              </h2>
-              <div className="text-[15px] text-quiz-muted">
-                {editing
-                  ? `Question ${position} in ${selectedName}`
-                  : `New question in ${selectedName}`}
+          {/* the editor: a category, or a question */}
+          {editingCategory ? (
+            <CategoryEditor
+              key={editingCategory.id}
+              category={editingCategory}
+              onClose={() => setEditingCategoryId(null)}
+              onDeleted={() => {
+                setPicked(null);
+                setEditingCategoryId(null);
+                resetForm(
+                  categories.find((c) => c.id !== editingCategory.id)?.id ?? "",
+                );
+              }}
+            />
+          ) : (
+            <form
+              onSubmit={onSubmit}
+              className="card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-0"
+            >
+              <div className="flex shrink-0 flex-col gap-1 px-6 py-5">
+                <h2 className="text-[22px] font-bold">
+                  {editing ? "Edit question" : "New question"}
+                </h2>
+                <div className="text-[15px] text-quiz-muted">
+                  {editing
+                    ? `Question ${position} in ${selectedName}`
+                    : `New question in ${selectedName}`}
+                </div>
               </div>
-            </div>
 
-            <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto p-6 pt-1">
-              <div className="flex flex-col gap-2">
-                <label htmlFor="prompt" className="text-[15px] font-semibold">
-                  Prompt
-                </label>
-                <textarea
-                  id="prompt"
-                  className="field h-auto min-h-21 bg-quiz-dark py-3"
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                />
+              <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto p-6 pt-1">
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="prompt" className="text-[15px] font-semibold">
+                    Prompt
+                  </label>
+                  <textarea
+                    id="prompt"
+                    className="field h-auto min-h-[84px] bg-quiz-dark py-3"
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                  />
+                </div>
+
                 <div className="flex flex-col gap-2">
                   <label
                     htmlFor="explanation"
@@ -594,288 +626,544 @@ function QuizEditor() {
                   </label>
                   <textarea
                     id="explanation"
-                    className="field h-auto min-h-16 bg-quiz-dark py-3"
+                    className="field h-auto min-h-[64px] bg-quiz-dark py-3"
                     maxLength={500}
                     value={explanation}
                     onChange={(e) => setExplanation(e.target.value)}
                   />
                 </div>
-              </div>
 
-              <div className="flex gap-4">
-                <div className="flex w-full flex-col gap-2">
-                  <label htmlFor="kind" className="text-[15px] font-semibold">
-                    Kind
-                  </label>
-                  <select
-                    id="kind"
-                    className="field"
-                    value={kind}
-                    onChange={(e) => changeKind(e.target.value as QuestionKind)}
-                  >
-                    <option value="single">Single choice</option>
-                    <option value="multiple">Multiple choice</option>
-                    <option value="text">Typed answer</option>
-                  </select>
-                </div>
-                <div className="flex w-full flex-col gap-2">
-                  <label htmlFor="time" className="text-[15px] font-semibold">
-                    Time limit (seconds)
-                  </label>
-                  <input
-                    id="time"
-                    type="number"
-                    min={5}
-                    max={600}
-                    className="field"
-                    value={timeLimit}
-                    onChange={(e) => setTimeLimit(Number(e.target.value))}
-                  />
-                </div>
-                <div className="flex w-full flex-col gap-2">
-                  <label htmlFor="points" className="text-[15px] font-semibold">
-                    Points
-                  </label>
-                  <input
-                    id="points"
-                    type="number"
-                    min={0}
-                    className="field"
-                    value={points}
-                    onChange={(e) => setPoints(Number(e.target.value))}
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-4">
-                <div className="flex w-full flex-col gap-2">
-                  <label htmlFor="layout" className="text-[15px] font-semibold">
-                    Layout
-                  </label>
-                  <select
-                    id="layout"
-                    className="field"
-                    value={layoutId}
-                    onChange={(e) => setLayoutId(e.target.value)}
-                  >
-                    <option value="">No layout</option>
-                    {layouts.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex w-full flex-col gap-2">
-                  <label htmlFor="media" className="text-[15px] font-semibold">
-                    Media
-                  </label>
-                  <select
-                    id="media"
-                    className="field"
-                    value={mediaId}
-                    onChange={(e) => setMediaId(e.target.value)}
-                  >
-                    <option value="">No media</option>
-                    {media.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.kind} · {m.filename}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {kind === "text" ? (
-                <div className="flex flex-col gap-3">
-                  <div className="text-[15px] font-semibold">
-                    Accepted answers
+                <div className="flex gap-4">
+                  <div className="flex w-full flex-col gap-2">
+                    <label htmlFor="kind" className="text-[15px] font-semibold">
+                      Kind
+                    </label>
+                    <select
+                      id="kind"
+                      className="field"
+                      value={kind}
+                      onChange={(e) =>
+                        changeKind(e.target.value as QuestionKind)
+                      }
+                    >
+                      <option value="single">Single choice</option>
+                      <option value="multiple">Multiple choice</option>
+                      <option value="text">Typed answer</option>
+                    </select>
                   </div>
-                  {accepted.map((answer, i) => (
-                    <div key={i} className="flex items-center gap-3">
-                      <input
-                        aria-label={`Accepted answer ${i + 1}`}
-                        className="field flex-1"
-                        value={answer}
-                        onChange={(e) =>
-                          setAccepted((prev) =>
-                            prev.map((a, j) => (j === i ? e.target.value : a)),
-                          )
-                        }
-                      />
-                      {accepted.length > 1 && (
-                        <button
-                          type="button"
-                          className="h-11 px-3 text-[15px] font-semibold"
-                          onClick={() =>
+                  <div className="flex w-full flex-col gap-2">
+                    <label htmlFor="time" className="text-[15px] font-semibold">
+                      Time limit (seconds)
+                    </label>
+                    <input
+                      id="time"
+                      type="number"
+                      min={5}
+                      max={600}
+                      className="field"
+                      value={timeLimit}
+                      onChange={(e) => setTimeLimit(Number(e.target.value))}
+                    />
+                  </div>
+                  <div className="flex w-full flex-col gap-2">
+                    <label
+                      htmlFor="points"
+                      className="text-[15px] font-semibold"
+                    >
+                      Points
+                    </label>
+                    <input
+                      id="points"
+                      type="number"
+                      min={0}
+                      className="field"
+                      value={points}
+                      onChange={(e) => setPoints(Number(e.target.value))}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-4">
+                  <div className="flex w-full flex-col gap-2">
+                    <label
+                      htmlFor="layout"
+                      className="text-[15px] font-semibold"
+                    >
+                      Layout
+                    </label>
+                    <select
+                      id="layout"
+                      className="field"
+                      value={layoutId}
+                      onChange={(e) => setLayoutId(e.target.value)}
+                    >
+                      <option value="">No layout</option>
+                      {layouts.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex w-full flex-col gap-2">
+                    <label
+                      htmlFor="media"
+                      className="text-[15px] font-semibold"
+                    >
+                      Media
+                    </label>
+                    <select
+                      id="media"
+                      className="field"
+                      value={mediaId}
+                      onChange={(e) => setMediaId(e.target.value)}
+                    >
+                      <option value="">No media</option>
+                      {media.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.kind} · {m.filename}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {kind === "text" ? (
+                  <div className="flex flex-col gap-3">
+                    <div className="text-[15px] font-semibold">
+                      Accepted answers
+                    </div>
+                    {accepted.map((answer, i) => (
+                      <div key={i} className="flex items-center gap-3">
+                        <input
+                          aria-label={`Accepted answer ${i + 1}`}
+                          className="field flex-1"
+                          value={answer}
+                          onChange={(e) =>
                             setAccepted((prev) =>
-                              prev.filter((_, j) => j !== i),
+                              prev.map((a, j) =>
+                                j === i ? e.target.value : a,
+                              ),
                             )
                           }
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  <div>
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      onClick={() => setAccepted((p) => [...p, ""])}
-                    >
-                      Add accepted answer
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-3">
-                  <div className="text-[15px] font-semibold">Options</div>
-                  {options.map((option, i) => (
-                    <div key={i} className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        aria-pressed={option.isCorrect}
-                        aria-label={`Option ${String.fromCharCode(65 + i)}, mark as correct`}
-                        className={`grid size-11 shrink-0 place-items-center rounded-control text-lg font-extrabold ${
-                          option.isCorrect
-                            ? "bg-white text-quiz-dark"
-                            : "bg-white/12 text-white"
-                        }`}
-                        onClick={() => markCorrect(i, !option.isCorrect)}
-                      >
-                        {String.fromCharCode(65 + i)}
-                      </button>
-                      <input
-                        aria-label={`Option ${String.fromCharCode(65 + i)}`}
-                        className="field flex-1"
-                        value={option.text}
-                        onChange={(e) =>
-                          setOptions((prev) =>
-                            prev.map((o, j) =>
-                              j === i ? { ...o, text: e.target.value } : o,
-                            ),
-                          )
-                        }
-                      />
-                      <div className="w-28 shrink-0 text-sm font-bold">
-                        {option.isCorrect ? (
-                          <span className="text-quiz-sky">Correct answer</span>
-                        ) : (
+                        />
+                        {accepted.length > 1 && (
                           <button
                             type="button"
-                            className="font-semibold text-quiz-muted"
-                            onClick={() => markCorrect(i, true)}
+                            className="h-11 px-3 text-[15px] font-semibold"
+                            onClick={() =>
+                              setAccepted((prev) =>
+                                prev.filter((_, j) => j !== i),
+                              )
+                            }
                           >
-                            Mark correct
+                            Remove
                           </button>
                         )}
                       </div>
-                      {options.length > 2 && (
+                    ))}
+                    <div>
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        onClick={() => setAccepted((p) => [...p, ""])}
+                      >
+                        Add accepted answer
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    <div className="text-[15px] font-semibold">Options</div>
+                    {options.map((option, i) => (
+                      <div key={i} className="flex items-center gap-3">
                         <button
                           type="button"
-                          className="h-11 px-3 text-[15px] font-semibold"
-                          onClick={() =>
-                            setOptions((prev) => prev.filter((_, j) => j !== i))
-                          }
+                          aria-pressed={option.isCorrect}
+                          aria-label={`Option ${String.fromCharCode(65 + i)}, mark as correct`}
+                          className={`grid size-11 shrink-0 place-items-center rounded-control text-lg font-extrabold ${
+                            option.isCorrect
+                              ? "bg-white text-quiz-dark"
+                              : "bg-white/12 text-white"
+                          }`}
+                          onClick={() => markCorrect(i, !option.isCorrect)}
                         >
-                          Remove
+                          {String.fromCharCode(65 + i)}
                         </button>
-                      )}
+                        <input
+                          aria-label={`Option ${String.fromCharCode(65 + i)}`}
+                          className="field flex-1"
+                          value={option.text}
+                          onChange={(e) =>
+                            setOptions((prev) =>
+                              prev.map((o, j) =>
+                                j === i ? { ...o, text: e.target.value } : o,
+                              ),
+                            )
+                          }
+                        />
+                        <div className="w-28 shrink-0 text-sm font-bold">
+                          {option.isCorrect ? (
+                            <span className="text-quiz-sky">
+                              Correct answer
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="font-semibold text-quiz-muted"
+                              onClick={() => markCorrect(i, true)}
+                            >
+                              Mark correct
+                            </button>
+                          )}
+                        </div>
+                        {options.length > 2 && (
+                          <button
+                            type="button"
+                            className="h-11 px-3 text-[15px] font-semibold"
+                            onClick={() =>
+                              setOptions((prev) =>
+                                prev.filter((_, j) => j !== i),
+                              )
+                            }
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {options.length <= 2 && (
+                      <p className="text-sm text-quiz-muted">
+                        A choice question needs at least two options.
+                      </p>
+                    )}
+                    <div>
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        onClick={() =>
+                          setOptions((p) => [
+                            ...p,
+                            { text: "", isCorrect: false },
+                          ])
+                        }
+                      >
+                        Add option
+                      </button>
                     </div>
-                  ))}
-                  {options.length <= 2 && (
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-3 border-t border-quiz-line pt-4">
+                  <div className="text-[15px] font-semibold">Preview</div>
+                  <div className="flex flex-wrap items-start gap-6">
+                    <figure className="flex flex-col gap-1">
+                      <figcaption className="text-sm text-quiz-muted">
+                        Projector
+                        {!mediaItem &&
+                          " (no media, so it uses the participant layout)"}
+                      </figcaption>
+                      <PreviewFrame
+                        width={1280}
+                        height={720}
+                        scale={0.34}
+                        node={projectorTree}
+                        columns={projectorColumns}
+                        content={preview}
+                      />
+                    </figure>
+                    <figure className="flex flex-col gap-1">
+                      <figcaption className="text-sm text-quiz-muted">
+                        Phone
+                      </figcaption>
+                      <PreviewFrame
+                        width={390}
+                        height={844}
+                        scale={0.3}
+                        phone
+                        node={stacked(participantTree)}
+                        columns={layout?.mobileColumns ?? 1}
+                        content={preview}
+                      />
+                    </figure>
+                  </div>
+                  {!layout && (
                     <p className="text-sm text-quiz-muted">
-                      A choice question needs at least two options.
+                      No layout chosen, so the default arrangement is shown.
                     </p>
                   )}
-                  <div>
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      onClick={() =>
-                        setOptions((p) => [
-                          ...p,
-                          { text: "", isCorrect: false },
-                        ])
-                      }
-                    >
-                      Add option
-                    </button>
-                  </div>
                 </div>
-              )}
+              </div>
 
-              <div className="flex flex-col gap-3 border-t border-quiz-line pt-4">
-                <div className="text-[15px] font-semibold">Preview</div>
-                <div className="flex flex-wrap items-start gap-6">
-                  <figure className="flex flex-col gap-1">
-                    <figcaption className="text-sm text-quiz-muted">
-                      Projector
-                      {!mediaItem &&
-                        " (no media, so it uses the participant layout)"}
-                    </figcaption>
-                    <PreviewFrame
-                      width={1280}
-                      height={720}
-                      scale={0.34}
-                      node={projectorTree}
-                      columns={projectorColumns}
-                      content={preview}
-                    />
-                  </figure>
-                  <figure className="flex flex-col gap-1">
-                    <figcaption className="text-sm text-quiz-muted">
-                      Phone
-                    </figcaption>
-                    <PreviewFrame
-                      width={390}
-                      height={844}
-                      scale={0.3}
-                      phone
-                      node={stacked(participantTree)}
-                      columns={layout?.mobileColumns ?? 1}
-                      content={preview}
-                    />
-                  </figure>
-                </div>
-                {!layout && (
-                  <p className="text-sm text-quiz-muted">
-                    No layout chosen, so the default arrangement is shown.
-                  </p>
+              {error && (
+                <p role="alert" className="shrink-0 px-6 pb-2 text-red-300">
+                  {error}
+                </p>
+              )}
+              <div className="flex shrink-0 gap-3 border-t border-quiz-line px-6 py-4">
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={saving || !prompt.trim()}
+                >
+                  {editing ? "Save question" : "Add question"}
+                </button>
+                {editing && (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={deleteQuestion}
+                  >
+                    Delete question
+                  </button>
                 )}
               </div>
-            </div>
-
-            {error && (
-              <p role="alert" className="shrink-0 px-6 pb-2 text-red-300">
-                {error}
-              </p>
-            )}
-            <div className="flex shrink-0 gap-3 border-t border-quiz-line px-6 py-4">
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={saving || !prompt.trim()}
-              >
-                {editing ? "Save question" : "Add question"}
-              </button>
-              {editing && (
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={deleteQuestion}
-                >
-                  Delete question
-                </button>
-              )}
-            </div>
-          </form>
+            </form>
+          )}
         </div>
       </DragDropProvider>
     </section>
   );
 }
+
+// ---------- editing a category ----------
+
+const STARTER_ICONS = [
+  "music",
+  "film",
+  "tv",
+  "newspaper",
+  "globe",
+  "flask-conical",
+  "book-open",
+  "trophy",
+  "rocket",
+  "gamepad-2",
+  "cpu",
+  "code",
+  "brain",
+  "landmark",
+  "utensils",
+  "dumbbell",
+  "palette",
+  "calendar",
+  "clock",
+  "map",
+  "mic",
+  "headphones",
+  "star",
+  "lightbulb",
+  "puzzle",
+  "history",
+  "atom",
+  "microscope",
+  "bug",
+  "terminal",
+  "server",
+  "wifi",
+  "mail",
+  "camera",
+  "plane",
+  "car",
+  "leaf",
+  "paw-print",
+  "heart",
+  "flag",
+];
+
+function IconPicker({
+  value,
+  onChange,
+}: {
+  value: string | null;
+  onChange: (name: string | null) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const shown = (
+    q
+      ? iconNames.filter((n) => n.includes(q))
+      : STARTER_ICONS.filter(isIconName)
+  ).slice(0, 80);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-3">
+        <input
+          aria-label="Search icons"
+          className="field min-w-0 flex-1"
+          placeholder="Search icons, for example music"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+        />
+        {value && (
+          <button
+            type="button"
+            className="shrink-0 text-[15px] font-semibold"
+            onClick={() => onChange(null)}
+          >
+            No icon
+          </button>
+        )}
+      </div>
+      <div className="grid max-h-64 grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-2 overflow-y-auto">
+        {shown.map((name) => (
+          <button
+            key={name}
+            type="button"
+            title={name}
+            aria-label={name}
+            aria-pressed={name === value}
+            className={`grid h-11 place-items-center rounded-control ${
+              name === value ? "bg-quiz-blue" : "bg-white/8 hover:bg-white/14"
+            }`}
+            onClick={() => onChange(name)}
+          >
+            <CategoryIcon name={name} className="size-6" />
+          </button>
+        ))}
+      </div>
+      {q && shown.length === 0 && (
+        <p className="text-sm text-quiz-muted">No icons match.</p>
+      )}
+      {value && <p className="text-sm text-quiz-muted">Selected: {value}</p>}
+    </div>
+  );
+}
+
+function CategoryEditor({
+  category,
+  onClose,
+  onDeleted,
+}: {
+  category: Category;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const router = useRouter();
+  const [name, setName] = useState(category.name);
+  const [description, setDescription] = useState(category.description ?? "");
+  const [icon, setIcon] = useState<string | null>(category.icon);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function onSave(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await api.category.rename({
+        id: category.id,
+        name,
+        description: description.trim() || null,
+        icon,
+      });
+      await router.invalidate();
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
+      setBusy(false);
+    }
+  }
+
+  async function onDelete() {
+    if (!confirm(`Delete the category "${category.name}"?`)) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await api.category.delete({ id: category.id });
+      await router.invalidate();
+      onDeleted();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={onSave}
+      className="card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-0"
+    >
+      <div className="flex shrink-0 flex-col gap-1 px-6 py-5">
+        <h2 className="text-[22px] font-bold">Edit category</h2>
+        <div className="text-[15px] text-quiz-muted">
+          {category.questionCount}{" "}
+          {category.questionCount === 1 ? "question" : "questions"}
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto p-6 pt-1">
+        <div className="flex flex-col gap-2">
+          <label htmlFor="category-name" className="text-[15px] font-semibold">
+            Name
+          </label>
+          <input
+            id="category-name"
+            className="field"
+            value={name}
+            maxLength={60}
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <label
+            htmlFor="category-description"
+            className="text-[15px] font-semibold"
+          >
+            Description{" "}
+            <span className="font-normal text-quiz-muted">
+              (optional, shown on the round screen)
+            </span>
+          </label>
+          <textarea
+            id="category-description"
+            className="field h-auto min-h-[96px] bg-quiz-dark py-3"
+            maxLength={280}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="text-[15px] font-semibold">Icon</div>
+          <IconPicker value={icon} onChange={setIcon} />
+        </div>
+      </div>
+
+      {error && (
+        <p role="alert" className="shrink-0 px-6 pb-2 text-red-300">
+          {error}
+        </p>
+      )}
+      <div className="flex shrink-0 gap-3 border-t border-quiz-line px-6 py-4">
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={busy || !name.trim()}
+        >
+          Save category
+        </button>
+        <button type="button" className="btn btn-outline" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline"
+          disabled={busy}
+          onClick={onDelete}
+        >
+          Delete category
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ---------- the lists ----------
 
 function UncategorisedRow({
   count,
@@ -916,12 +1204,14 @@ function CategoryRow({
   index,
   selected,
   onSelect,
+  onEdit,
   onDeleted,
 }: {
   category: Category;
   index: number;
   selected: boolean;
   onSelect: () => void;
+  onEdit: () => void;
   onDeleted: () => void;
 }) {
   const router = useRouter();
@@ -933,35 +1223,22 @@ function CategoryRow({
     group: "categories",
   });
   const drop = useDroppable({ id: `drop:${category.id}`, accept: "question" });
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(category.name);
-  const [description, setDescription] = useState(category.description ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function run(action: () => Promise<void>) {
+  async function onDelete() {
+    if (!confirm(`Delete the category "${category.name}"?`)) return;
     setError(null);
     setBusy(true);
     try {
-      await action();
+      await api.category.delete({ id: category.id });
+      onDeleted();
       await router.invalidate();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setBusy(false);
     }
-  }
-
-  function onSave(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    return run(async () => {
-      await api.category.rename({
-        id: category.id,
-        name,
-        description: description.trim() || null,
-      });
-      setEditing(false);
-    });
   }
 
   return (
@@ -985,91 +1262,38 @@ function CategoryRow({
           >
             <Grip />
           </button>
-          {editing ? (
-            <form
-              onSubmit={onSave}
-              className="flex min-w-0 flex-1 flex-col gap-2 py-2"
-            >
-              <input
-                aria-label="Category name"
-                className="field h-10 px-3 text-base"
-                value={name}
-                maxLength={60}
-                autoFocus
-                onChange={(e) => setName(e.target.value)}
-              />
-              <textarea
-                aria-label="Description"
-                className="field h-auto min-h-[72px] px-3 py-2 text-base"
-                placeholder="Description shown on the round screen (optional)"
-                maxLength={280}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-              <div className="flex items-center gap-3">
-                <button
-                  type="submit"
-                  className="btn btn-primary h-10 px-3"
-                  disabled={busy || !name.trim()}
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  className="text-sm font-semibold"
-                  onClick={() => {
-                    setEditing(false);
-                    setName(category.name);
-                    setDescription(category.description ?? "");
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          ) : (
-            <button
-              type="button"
-              className="flex min-w-0 flex-1 items-center gap-3 text-left"
-              onClick={onSelect}
-            >
-              <span className="flex-1 truncate text-base font-semibold">
-                {category.name}
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            onClick={onSelect}
+          >
+            <CategoryIcon name={category.icon} className="size-5 shrink-0" />
+            <span className="flex-1 truncate text-base font-semibold">
+              {category.name}
+            </span>
+            {drop.isDropTarget ? (
+              <span className="text-[13px] font-bold text-quiz-sky">
+                Drop here
               </span>
-              {drop.isDropTarget ? (
-                <span className="text-[13px] font-bold text-quiz-sky">
-                  Drop here
-                </span>
-              ) : (
-                <span
-                  className={`text-[15px] ${selected ? "text-white" : "text-quiz-muted"}`}
-                >
-                  {category.questionCount}
-                </span>
-              )}
-            </button>
-          )}
+            ) : (
+              <span
+                className={`text-[15px] ${selected ? "text-white" : "text-quiz-muted"}`}
+              >
+                {category.questionCount}
+              </span>
+            )}
+          </button>
         </div>
-        {selected && !editing && (
+        {selected && (
           <div className="flex gap-4 pb-2 pl-7 text-sm font-semibold">
-            <button
-              type="button"
-              className="underline"
-              onClick={() => setEditing(true)}
-            >
+            <button type="button" className="underline" onClick={onEdit}>
               Edit
             </button>
             <button
               type="button"
               className="underline"
               disabled={busy}
-              onClick={() =>
-                confirm(`Delete the category "${category.name}"?`) &&
-                run(async () => {
-                  await api.category.delete({ id: category.id });
-                  onDeleted();
-                })
-              }
+              onClick={onDelete}
             >
               Delete
             </button>

@@ -12,6 +12,7 @@ import { NameEditor } from "../../lib/NameEditor";
 import { useMinWidth } from "../../lib/useMinWidth";
 import { useSession } from "../../lib/useSession";
 import { api } from "../../lib/orpc";
+import { CategoryIcon } from "../../lib/CategoryIcon";
 
 const tokenKey = (sessionId: string) => `quiz:token:${sessionId}`;
 
@@ -291,10 +292,16 @@ function PlayerGame({
   if (showBoard && state.leaderboard) return <Board state={state} me={me} />;
 
   if (state.phase === "category" && state.round) {
-    const { name, description, number, count, questionCount } = state.round;
+    const { name, description, number, count, questionCount, icon } =
+      state.round;
     return (
       <Shell title={state.quizTitle} right={me?.name}>
         <div className="flex flex-1 flex-col justify-center gap-4 overflow-auto px-5 text-center">
+          {icon && (
+            <div className="mx-auto grid size-24 place-items-center rounded-panel bg-quiz-blue">
+              <CategoryIcon name={icon} className="size-14 text-white" />
+            </div>
+          )}
           <div className="text-[13px] font-bold uppercase tracking-[0.08em] text-quiz-sky">
             Round {number}
             {count > 1 && ` of ${count}`}

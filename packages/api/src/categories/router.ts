@@ -9,14 +9,21 @@ import {
 import { renumberQuiz } from "./order";
 
 const name = z.string().trim().min(1).max(60);
-// null (or an empty string) clears the description, and leaving it out changes nothing
+// null (or an empty string) clears it, and leaving it out changes nothing
 const description = z.string().trim().max(280).nullable();
+// a Lucide icon name, like "flask-conical". The client checks it against the real list.
+const icon = z
+  .string()
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+  .max(60)
+  .nullable();
 
 const CategoryOutput = z.object({
   id: z.string(),
   quizId: z.string(),
   name: z.string(),
   description: z.string().nullable(),
+  icon: z.string().nullable(),
   position: z.number().int(),
   questionCount: z.number().int(),
 });
@@ -28,6 +35,7 @@ type Row = {
   quizId: string;
   name: string;
   description: string | null;
+  icon: string | null;
   position: number;
   _count: { questions: number };
 };
@@ -44,7 +52,12 @@ const duplicateName = () =>
 
 const createCategory = protectedBase
   .input(
-    z.object({ quizId: z.uuidv7(), name, description: description.optional() }),
+    z.object({
+      quizId: z.uuidv7(),
+      name,
+      description: description.optional(),
+      icon: icon.optional(),
+    }),
   )
   .output(CategoryOutput)
   .handler(async ({ input, context: { prisma } }) => {
@@ -60,6 +73,7 @@ const createCategory = protectedBase
               quizId: input.quizId,
               name: input.name,
               description: input.description || null,
+              icon: input.icon || null,
               position: (last._max.position ?? -1) + 1,
             },
             include: withCount,
@@ -89,7 +103,12 @@ const readCategories = protectedBase
 
 const renameCategory = protectedBase
   .input(
-    z.object({ id: z.uuidv7(), name, description: description.optional() }),
+    z.object({
+      id: z.uuidv7(),
+      name,
+      description: description.optional(),
+      icon: icon.optional(),
+    }),
   )
   .output(CategoryOutput)
   .handler(async ({ input, context: { prisma } }) => {
@@ -102,6 +121,7 @@ const renameCategory = protectedBase
             ...(input.description !== undefined && {
               description: input.description || null,
             }),
+            ...(input.icon !== undefined && { icon: input.icon || null }),
           },
           include: withCount,
         }),

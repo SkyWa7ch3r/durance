@@ -10,6 +10,7 @@ import { presets } from "../../lib/layout";
 import { AnswerGrid, isTrueFalse, LayoutView } from "../../lib/quizView";
 import { MediaPlayer } from "../../lib/MediaPlayer";
 import { useSession } from "../../lib/useSession";
+import { CategoryIcon } from "../../lib/CategoryIcon";
 
 export const Route = createFileRoute("/screen/$sessionId")({
   component: Screen,
@@ -385,15 +386,31 @@ function CategoryCard({ state }: { state: SessionState }) {
             ))}
           </div>
         </div>
-        <div aria-hidden="true" className="flex h-80 shrink-0 items-end gap-3">
-          {[60, 130, 220, 150, 300, 190, 260, 110, 70].map((h, i) => (
-            <div
-              key={i}
-              className="w-8 rounded-full bg-quiz-sky/60"
-              style={{ height: h }}
+        {round.icon ? (
+          <div
+            aria-hidden="true"
+            className="grid size-80 shrink-0 place-items-center rounded-panel bg-quiz-blue"
+          >
+            <CategoryIcon
+              name={round.icon}
+              className="size-48 text-white"
+              strokeWidth={1.5}
             />
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div
+            aria-hidden="true"
+            className="flex h-80 shrink-0 items-end gap-3"
+          >
+            {[60, 130, 220, 150, 300, 190, 260, 110, 70].map((h, i) => (
+              <div
+                key={i}
+                className="w-8 rounded-full bg-quiz-sky/60"
+                style={{ height: h }}
+              />
+            ))}
+          </div>
+        )}
       </div>
       {state.rounds.length > 1 && (
         <div className="flex gap-6 px-16 pb-12">
