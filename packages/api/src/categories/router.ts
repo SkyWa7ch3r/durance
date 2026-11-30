@@ -9,30 +9,43 @@ import {
 import { renumberQuiz } from "./order";
 
 const name = z.string().trim().min(1).max(60);
+// null (or an empty string) clears the description, and leaving it out changes nothing
+const description = z.string().trim().max(280).nullable();
 
 const CategoryOutput = z.object({
   id: z.string(),
   quizId: z.string(),
   name: z.string(),
+  description: z.string().nullable(),
   position: z.number().int(),
   questionCount: z.number().int(),
 });
 
 const withCount = { _count: { select: { questions: true } } } as const;
 
-const toOutput = ({
-  _count,
-  ...category
-}: {
+type Row = {
   id: string;
   quizId: string;
   name: string;
+  description: string | null;
   position: number;
   _count: { questions: number };
-}) => ({ ...category, questionCount: _count.questions });
+};
+
+const toOutput = ({ _count, ...category }: Row) => ({
+  ...category,
+  questionCount: _count.questions,
+});
+
+const duplicateName = () =>
+  new ORPCError("CONFLICT", {
+    message: "This quiz already has a category with that name",
+  });
 
 const createCategory = protectedBase
-  .input(z.object({ quizId: z.uuidv7(), name }))
+  .input(
+    z.object({ quizId: z.uuidv7(), name, description: description.optional() }),
+  )
   .output(CategoryOutput)
   .handler(async ({ input, context: { prisma } }) => {
     try {
@@ -43,17 +56,18 @@ const createCategory = protectedBase
         });
         return toOutput(
           await tx.category.create({
-            data: { ...input, position: (last._max.position ?? -1) + 1 },
+            data: {
+              quizId: input.quizId,
+              name: input.name,
+              description: input.description || null,
+              position: (last._max.position ?? -1) + 1,
+            },
             include: withCount,
           }),
         );
       });
     } catch (e) {
-      if (isUniqueViolation(e)) {
-        throw new ORPCError("CONFLICT", {
-          message: "This quiz already has a category with that name",
-        });
-      }
+      if (isUniqueViolation(e)) throw duplicateName();
       if (isForeignKeyViolation(e))
         throw new ORPCError("NOT_FOUND", { message: "Quiz not found" });
       throw e;
@@ -74,24 +88,27 @@ const readCategories = protectedBase
   );
 
 const renameCategory = protectedBase
-  .input(z.object({ id: z.uuidv7(), name }))
+  .input(
+    z.object({ id: z.uuidv7(), name, description: description.optional() }),
+  )
   .output(CategoryOutput)
   .handler(async ({ input, context: { prisma } }) => {
     try {
       return toOutput(
         await prisma.category.update({
           where: { id: input.id },
-          data: { name: input.name },
+          data: {
+            name: input.name,
+            ...(input.description !== undefined && {
+              description: input.description || null,
+            }),
+          },
           include: withCount,
         }),
       );
     } catch (e) {
       if (isNotFound(e)) throw new ORPCError("NOT_FOUND");
-      if (isUniqueViolation(e)) {
-        throw new ORPCError("CONFLICT", {
-          message: "This quiz already has a category with that name",
-        });
-      }
+      if (isUniqueViolation(e)) throw duplicateName();
       throw e;
     }
   });

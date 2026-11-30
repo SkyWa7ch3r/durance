@@ -124,6 +124,7 @@ function QuizEditor() {
   const [accepted, setAccepted] = useState<string[]>([""]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [explanation, setExplanation] = useState("");
 
   // ---- the layout preview ----
   const layout = layouts.find((l) => l.id === layoutId);
@@ -165,6 +166,7 @@ function QuizEditor() {
     setOptions(blankOptions());
     setAccepted([""]);
     setError(null);
+    setExplanation("");
   }
 
   function startEdit(q: Question) {
@@ -185,6 +187,7 @@ function QuizEditor() {
       q.acceptedAnswers.length ? q.acceptedAnswers.map((a) => a.text) : [""],
     );
     setError(null);
+    setExplanation(q.explanation ?? "");
   }
 
   function selectCategory(id: string) {
@@ -240,6 +243,7 @@ function QuizEditor() {
               .map((o) => ({ text: o.text.trim(), isCorrect: o.isCorrect })),
       acceptedAnswers:
         kind === "text" ? accepted.map((a) => a.trim()).filter(Boolean) : [],
+      explanation: explanation.trim() || null,
     };
 
     try {
@@ -268,6 +272,7 @@ function QuizEditor() {
           layoutId: values.layoutId,
           mediaId: values.mediaId,
           categoryId: values.categoryId,
+          explanation: values.explanation,
           ...(before !== JSON.stringify(answers) && { answers }),
         });
       } else {
@@ -573,10 +578,28 @@ function QuizEditor() {
                 </label>
                 <textarea
                   id="prompt"
-                  className="field h-auto min-h-[84px] bg-quiz-dark py-3"
+                  className="field h-auto min-h-21 bg-quiz-dark py-3"
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                 />
+                <div className="flex flex-col gap-2">
+                  <label
+                    htmlFor="explanation"
+                    className="text-[15px] font-semibold"
+                  >
+                    Explanation{" "}
+                    <span className="font-normal text-quiz-muted">
+                      (optional, shown on the projector at the reveal)
+                    </span>
+                  </label>
+                  <textarea
+                    id="explanation"
+                    className="field h-auto min-h-16 bg-quiz-dark py-3"
+                    maxLength={500}
+                    value={explanation}
+                    onChange={(e) => setExplanation(e.target.value)}
+                  />
+                </div>
               </div>
 
               <div className="flex gap-4">
@@ -910,8 +933,9 @@ function CategoryRow({
     group: "categories",
   });
   const drop = useDroppable({ id: `drop:${category.id}`, accept: "question" });
-  const [renaming, setRenaming] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [name, setName] = useState(category.name);
+  const [description, setDescription] = useState(category.description ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -928,11 +952,15 @@ function CategoryRow({
     }
   }
 
-  function onRename(event: SubmitEvent<HTMLFormElement>) {
+  function onSave(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     return run(async () => {
-      await api.category.rename({ id: category.id, name });
-      setRenaming(false);
+      await api.category.rename({
+        id: category.id,
+        name,
+        description: description.trim() || null,
+      });
+      setEditing(false);
     });
   }
 
@@ -957,35 +985,47 @@ function CategoryRow({
           >
             <Grip />
           </button>
-          {renaming ? (
+          {editing ? (
             <form
-              onSubmit={onRename}
-              className="flex min-w-0 flex-1 gap-2 py-1.5"
+              onSubmit={onSave}
+              className="flex min-w-0 flex-1 flex-col gap-2 py-2"
             >
               <input
-                className="field h-10 min-w-0 flex-1 px-3 text-base"
+                aria-label="Category name"
+                className="field h-10 px-3 text-base"
                 value={name}
                 maxLength={60}
                 autoFocus
                 onChange={(e) => setName(e.target.value)}
               />
-              <button
-                type="submit"
-                className="btn btn-primary h-10 px-3"
-                disabled={busy || !name.trim()}
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                className="text-sm font-semibold"
-                onClick={() => {
-                  setRenaming(false);
-                  setName(category.name);
-                }}
-              >
-                Cancel
-              </button>
+              <textarea
+                aria-label="Description"
+                className="field h-auto min-h-[72px] px-3 py-2 text-base"
+                placeholder="Description shown on the round screen (optional)"
+                maxLength={280}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+              <div className="flex items-center gap-3">
+                <button
+                  type="submit"
+                  className="btn btn-primary h-10 px-3"
+                  disabled={busy || !name.trim()}
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  className="text-sm font-semibold"
+                  onClick={() => {
+                    setEditing(false);
+                    setName(category.name);
+                    setDescription(category.description ?? "");
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
             </form>
           ) : (
             <button
@@ -1010,14 +1050,14 @@ function CategoryRow({
             </button>
           )}
         </div>
-        {selected && !renaming && (
+        {selected && !editing && (
           <div className="flex gap-4 pb-2 pl-7 text-sm font-semibold">
             <button
               type="button"
               className="underline"
-              onClick={() => setRenaming(true)}
+              onClick={() => setEditing(true)}
             >
-              Rename
+              Edit
             </button>
             <button
               type="button"

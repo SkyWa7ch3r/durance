@@ -42,6 +42,7 @@ export type AnswerKey = {
   acceptedAnswers: string[];
   counts: Record<string, number>; // how many players picked each option
   correctCount: number; // how many players got it right
+  explanation: string | null;
 };
 export type LeaderboardRow = { id: string; name: string; score: number };
 
@@ -52,6 +53,7 @@ export type Round = {
   questionCount: number;
   seconds: number | null; // when every question in the round has the same time limit
   media: MediaKind[]; // the kinds of media the round uses
+  description?: string | null;
 };
 
 export type HostAnswer = {
@@ -157,7 +159,7 @@ export async function loadSession(db: Db, sessionId: string) {
       acceptedAnswers: true,
       media: true,
       layout: true,
-      category: { select: { name: true } },
+      category: { select: { name: true, description: true } },
     },
   });
 
@@ -241,6 +243,7 @@ const answerKey = (q: Q, answers: SessionContext["answers"]): AnswerKey => {
   return {
     correctOptionIds: q.options.filter((o) => o.isCorrect).map((o) => o.id),
     acceptedAnswers: q.acceptedAnswers.map((a) => a.text),
+    explanation: q.explanation,
     counts,
     correctCount: answers.filter((a) => a.isCorrect === true).length,
   };
@@ -254,14 +257,18 @@ const QUESTION_PHASES: SessionPhase[] = [
 ];
 
 function categoryOrder(questions: Q[]) {
-  const order: { id: string; name: string }[] = [];
+  const order: { id: string; name: string; description: string | null }[] = [];
   for (const q of questions) {
     if (
       q.categoryId &&
       q.category &&
       !order.some((c) => c.id === q.categoryId)
     ) {
-      order.push({ id: q.categoryId, name: q.category.name });
+      order.push({
+        id: q.categoryId,
+        name: q.category.name,
+        description: q.category.description,
+      });
     }
   }
   return order;
@@ -280,6 +287,7 @@ function roundOf(questions: Q[], current: Q | null): Round | null {
 
   return {
     name: order[position].name,
+    description: order[position].description,
     number: position + 1,
     count: order.length,
     questionCount: inRound.length,

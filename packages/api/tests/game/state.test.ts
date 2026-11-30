@@ -29,6 +29,7 @@ const ctx = (phase: SessionPhase): SessionContext =>
           { id: "o2", position: 1, text: "Not found", isCorrect: false },
         ],
         acceptedAnswers: [],
+        explanation: "418 is an HTTP status code for a teapot",
       },
     ],
     leaderboard: null,
@@ -47,6 +48,13 @@ describe("projectState", () => {
         expect(JSON.stringify(state)).not.toContain("isCorrect");
       }
     }
+  });
+
+  it("sends the explanation with the answer key, and only at the reveal", () => {
+    expect(projectState(ctx("reveal"), "player").reveal?.explanation).toBe(
+      "418 is an HTTP status code for a teapot",
+    );
+    expect(projectState(ctx("locked"), "player").reveal).toBeNull();
   });
 
   it("sends the answer key once the question is revealed", () => {
@@ -85,7 +93,7 @@ describe("rounds", () => {
     media: null,
     layout: null,
     categoryId: category,
-    category: { name: category },
+    category: { name: category, description: `About ${category}` },
     options: [{ id: `${id}-o`, position: 0, text: "x", isCorrect: true }],
     acceptedAnswers: [],
   });
@@ -121,6 +129,7 @@ describe("rounds", () => {
       questionCount: 1,
       seconds: 30, // the round's only question has a 30 second limit
       media: [], // and no media
+      description: "About B",
     });
   });
 

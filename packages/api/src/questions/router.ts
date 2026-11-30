@@ -26,6 +26,7 @@ const CreateQuestionInput = z
     layoutId: z.uuidv7().nullable().default(null),
     mediaId: z.uuidv7().nullable().default(null),
     categoryId: z.uuidv7().nullable().default(null),
+    explanation: z.string().trim().max(500).nullable().default(null),
   })
   .superRefine(checkAnswerShape);
 
@@ -136,6 +137,7 @@ const UpdateQuestionInput = z.object({
     })
     .superRefine(checkAnswerShape)
     .optional(),
+  explanation: z.string().trim().max(500).nullable().optional(),
 });
 
 const updateQuestion = protectedBase

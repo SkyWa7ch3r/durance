@@ -369,6 +369,11 @@ function CategoryCard({ state }: { state: SessionState }) {
           <h1 className="text-[120px] font-bold leading-none tracking-tight">
             {round.name}
           </h1>
+          {round.description && (
+            <p className="max-w-[1100px] text-[34px] leading-snug text-quiz-muted">
+              {round.description}
+            </p>
+          )}
           <div className="flex flex-wrap gap-4">
             {chips.map((chip) => (
               <div
@@ -593,18 +598,23 @@ function QuestionScreen({
       case "answers":
         if (q.kind === "text") {
           return state.reveal ? (
-            <div className="flex h-full flex-col justify-center gap-4">
-              <div className="text-2xl font-semibold uppercase tracking-[0.08em] text-quiz-sky">
+            <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
+              <div className="shrink-0 text-2xl font-semibold uppercase tracking-[0.08em] text-quiz-sky">
                 Accepted answers
               </div>
-              {state.reveal.acceptedAnswers.map((a) => (
+              {state.reveal.acceptedAnswers.slice(0, 4).map((a) => (
                 <div
                   key={a}
-                  className="rounded-tile bg-quiz-sky px-8 py-6 text-[44px] font-semibold text-quiz-dark"
+                  className="flex max-h-28 min-h-0 flex-1 items-center rounded-tile bg-quiz-sky px-8 text-[36px] font-semibold text-quiz-dark"
                 >
-                  {a}
+                  <span className="truncate">{a}</span>
                 </div>
               ))}
+              {state.reveal.acceptedAnswers.length > 4 && (
+                <div className="shrink-0 text-2xl text-quiz-muted">
+                  + {state.reveal.acceptedAnswers.length - 4} more
+                </div>
+              )}
             </div>
           ) : (
             <ol className="flex h-full flex-col justify-center gap-5 text-[30px]">
@@ -660,6 +670,17 @@ function QuestionScreen({
       <div className="min-h-0 flex-1 px-16 py-12">
         <LayoutView node={tree} renderWidget={renderWidget} bare gap="gap-12" />
       </div>
+
+      {revealing && state.reveal?.explanation && (
+        <div className="mx-16 mb-6 flex shrink-0 items-baseline gap-5 rounded-card border border-quiz-line bg-quiz-panel px-8 py-5">
+          <span className="shrink-0 text-xl font-bold tracking-[0.08em] text-quiz-sky uppercase">
+            Why
+          </span>
+          <p className="line-clamp-3 text-[30px] leading-snug">
+            {state.reveal.explanation}
+          </p>
+        </div>
+      )}
 
       <Footer
         left={

@@ -291,10 +291,10 @@ function PlayerGame({
   if (showBoard && state.leaderboard) return <Board state={state} me={me} />;
 
   if (state.phase === "category" && state.round) {
-    const { name, number, count, questionCount } = state.round;
+    const { name, description, number, count, questionCount } = state.round;
     return (
       <Shell title={state.quizTitle} right={me?.name}>
-        <div className="flex flex-1 flex-col justify-center gap-4 px-5 text-center">
+        <div className="flex flex-1 flex-col justify-center gap-4 overflow-auto px-5 text-center">
           <div className="text-[13px] font-bold uppercase tracking-[0.08em] text-quiz-sky">
             Round {number}
             {count > 1 && ` of ${count}`}
@@ -302,6 +302,9 @@ function PlayerGame({
           <h1 className="text-5xl leading-[1.05] font-bold tracking-tight">
             {name}
           </h1>
+          {description && (
+            <p className="text-xl leading-snug text-white/80">{description}</p>
+          )}
           <p className="text-lg text-quiz-muted">
             {questionCount} {questionCount === 1 ? "question" : "questions"}
           </p>
