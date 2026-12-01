@@ -6,21 +6,18 @@ import {
   DEFAULT_PARTICIPANT_TREE,
   type Widget,
 } from "@durance/db/customSchemas";
+import { CategoryIcon } from "../../lib/CategoryIcon";
+import { FitText } from "../../lib/FitText";
 import { stacked } from "../../lib/layout";
 import { AnswerGrid, isTrueFalse, LayoutView } from "../../lib/quizView";
 import { NameEditor } from "../../lib/NameEditor";
 import { useMinWidth } from "../../lib/useMinWidth";
 import { useSession } from "../../lib/useSession";
 import { api } from "../../lib/orpc";
-import { CategoryIcon } from "../../lib/CategoryIcon";
 
 const tokenKey = (sessionId: string) => `quiz:token:${sessionId}`;
 
-const EVENT_LABEL = new Date().toLocaleString("en-AU", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Australia/Perth",
-});
+const EVENT_LABEL = "HTTP 418 hour";
 const NAME_MAX = 40;
 
 export const Route = createFileRoute("/play/$sessionId")({
@@ -55,8 +52,8 @@ export const Route = createFileRoute("/play/$sessionId")({
 const ICONS = {
   lock: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z",
   check: "M5 12.5l4.5 4.5L19 7.5",
-  monitor: "M3 5h18v11H3zM8 20h8M12 16v4",
   cross: "M6 6l12 12M18 6L6 18",
+  monitor: "M3 5h18v11H3zM8 20h8M12 16v4",
 } as const;
 
 function Icon({
@@ -223,6 +220,60 @@ function Play() {
 const sameSet = (a: string[], b: string[]) =>
   a.length === b.length && a.every((x) => b.includes(x));
 
+function ResultBanner({
+  me,
+  points,
+  typed,
+}: {
+  me: Me | null;
+  points: number;
+  typed: boolean;
+}) {
+  const right = me?.correct === true;
+  const answered = !!me?.answered;
+
+  return (
+    <div
+      role="status"
+      className={`mx-5 mt-4 flex shrink-0 animate-pop items-center gap-4 rounded-[20px] p-4 ${
+        right ? "bg-quiz-sky text-quiz-dark" : "bg-white/10 text-white"
+      }`}
+    >
+      <span
+        className={`grid size-12 shrink-0 place-items-center rounded-full ${
+          right ? "bg-quiz-blue text-white" : "bg-white/15"
+        }`}
+      >
+        <Icon name={right ? "check" : "cross"} className="size-7" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="text-[26px] leading-none font-extrabold">
+          {right ? "Correct!" : answered ? "Not this time" : "No answer"}
+        </div>
+        <div className={`mt-1 text-[15px] ${right ? "" : "text-quiz-muted"}`}>
+          {right
+            ? `+${points} ${points === 1 ? "point" : "points"}`
+            : answered
+              ? typed
+                ? "The accepted answers are below."
+                : "The right answer is highlighted."
+              : "You didn't answer in time."}
+        </div>
+      </div>
+      {me?.score != null && (
+        <div className="shrink-0 text-right">
+          <div className="text-[12px] font-bold tracking-[0.08em] uppercase opacity-70">
+            Score
+          </div>
+          <div className="text-[28px] leading-none font-extrabold tabular-nums">
+            {me.score}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PlayerGame({
   sessionId,
   token,
@@ -292,13 +343,13 @@ function PlayerGame({
   if (showBoard && state.leaderboard) return <Board state={state} me={me} />;
 
   if (state.phase === "category" && state.round) {
-    const { name, description, number, count, questionCount, icon } =
+    const { name, description, icon, number, count, questionCount } =
       state.round;
     return (
       <Shell title={state.quizTitle} right={me?.name}>
         <div className="flex flex-1 flex-col justify-center gap-4 overflow-auto px-5 text-center">
           {icon && (
-            <div className="mx-auto grid size-24 place-items-center rounded-panel bg-quiz-blue">
+            <div className="mx-auto grid size-24 place-items-center rounded-[28px] bg-quiz-blue">
               <CategoryIcon name={icon} className="size-14 text-white" />
             </div>
           )}
@@ -328,10 +379,11 @@ function PlayerGame({
     );
   }
 
+  const question = q; // narrowed, so the helpers below can use it
   const open = state.phase === "question";
   const number = (state.questionIndex ?? 0) + 1;
-  const trueFalse = isTrueFalse(q.options);
-  const layout = q.layout;
+  const trueFalse = isTrueFalse(question.options);
+  const layout = question.layout;
   const participantTree = layout?.participant ?? DEFAULT_PARTICIPANT_TREE;
   const tree = wide ? participantTree : stacked(participantTree);
   const columns = wide
@@ -340,7 +392,7 @@ function PlayerGame({
 
   const saved =
     !!me?.answered &&
-    (q.kind === "text"
+    (question.kind === "text"
       ? (me.text ?? "") === typed.trim()
       : sameSet(picked, me.optionIds));
   const sent = saved && !changing; // a typed answer stays locked until "Change answer"
@@ -348,11 +400,10 @@ function PlayerGame({
     open &&
     !sending &&
     !saved &&
-    (q.kind === "text" ? typed.trim() !== "" : picked.length > 0);
+    (question.kind === "text" ? typed.trim() !== "" : picked.length > 0);
 
   function pick(id: string) {
-    if (!q) return;
-    if (q.kind === "single") {
+    if (question.kind === "single") {
       setPicked([id]);
       void submit({ optionIds: [id] });
     } else {
@@ -363,16 +414,16 @@ function PlayerGame({
   }
 
   const eyebrow =
-    q.kind === "text"
+    question.kind === "text"
       ? "Type your answer"
       : trueFalse
         ? "True or false"
         : `Question ${number}`;
-  const mediaHint = !q.media
+  const mediaHint = !question.media
     ? null
-    : q.media.kind === "audio"
+    : question.media.kind === "audio"
       ? "Listen on the main screen"
-      : q.media.kind === "image"
+      : question.media.kind === "image"
         ? "Look at the main screen"
         : "Watch the video on the main screen";
 
@@ -380,20 +431,25 @@ function PlayerGame({
     switch (widget) {
       case "question":
         return (
-          <div className="flex h-full flex-col justify-start gap-3 overflow-auto py-4 md:justify-center">
-            <div className="text-[13px] font-semibold uppercase tracking-[0.08em] text-quiz-sky">
+          <div className="flex h-full min-h-0 flex-col gap-2 py-3">
+            <div className="shrink-0 text-[13px] font-semibold uppercase tracking-[0.08em] text-quiz-sky">
               {eyebrow}
             </div>
-            <h1 className="text-[30px] leading-[1.12] font-semibold tracking-tight md:text-5xl">
-              {q?.prompt}
-            </h1>
-            {q?.kind === "multiple" && (
-              <div className="text-sm text-quiz-muted">
+            <div className="min-h-0 flex-1">
+              <FitText
+                text={question.prompt}
+                max={wide ? 44 : 26}
+                min={15}
+                className="font-semibold leading-[1.12] tracking-tight"
+              />
+            </div>
+            {question.kind === "multiple" && (
+              <div className="shrink-0 text-sm text-quiz-muted">
                 Pick every answer that applies, then press Submit.
               </div>
             )}
             {mediaHint && (
-              <div className="flex items-center gap-2 text-sm text-quiz-muted">
+              <div className="flex shrink-0 items-center gap-2 text-sm text-quiz-muted">
                 <Icon name="monitor" className="size-4" />
                 <span>{mediaHint}</span>
               </div>
@@ -403,8 +459,7 @@ function PlayerGame({
       case "media":
         return null; // media plays on the projector only
       case "answers":
-        if (!q) return null;
-        if (q.kind === "text") {
+        if (question.kind === "text") {
           const revealed = !!state?.reveal;
           return (
             <div className="flex h-full flex-col justify-end gap-4 overflow-auto pb-4">
@@ -470,7 +525,7 @@ function PlayerGame({
         }
         return (
           <AnswerGrid
-            options={q.options}
+            options={question.options}
             columns={columns}
             compact={!wide}
             selectedIds={picked}
@@ -494,9 +549,9 @@ function PlayerGame({
       status = "Get ready. The timer starts soon.";
       break;
     case "question":
-      status = (q.kind === "text" ? sent : saved)
+      status = (question.kind === "text" ? sent : saved)
         ? locked
-        : q.kind === "text"
+        : question.kind === "text"
           ? "You can change your answer until time is up."
           : "Tap an answer. You can change it until time is up.";
       break;
@@ -509,7 +564,9 @@ function PlayerGame({
 
   const timerShown = state.phase === "preview" || state.phase === "question";
   const seconds =
-    state.phase === "question" ? (secondsLeft ?? q.timeLimit) : q.timeLimit;
+    state.phase === "question"
+      ? (secondsLeft ?? question.timeLimit)
+      : question.timeLimit;
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-quiz-dark text-white">
@@ -539,7 +596,7 @@ function PlayerGame({
             <div
               className="h-2 rounded bg-quiz-sky transition-[width] duration-1000 ease-linear"
               style={{
-                width: `${Math.min(100, (seconds / q.timeLimit) * 100)}%`,
+                width: `${Math.min(100, (seconds / question.timeLimit) * 100)}%`,
               }}
             />
           </div>
@@ -550,7 +607,11 @@ function PlayerGame({
       )}
 
       {state.phase === "reveal" && (
-        <ResultBanner me={me} points={q.points} typed={q.kind === "text"} />
+        <ResultBanner
+          me={me}
+          points={question.points}
+          typed={question.kind === "text"}
+        />
       )}
 
       <div className="min-h-0 flex-1 px-5 pt-2">
@@ -563,7 +624,7 @@ function PlayerGame({
             {error}
           </p>
         )}
-        {open && q.kind === "multiple" && (
+        {open && question.kind === "multiple" && (
           <button
             type="button"
             className="h-17 w-full rounded-[18px] bg-quiz-blue text-[22px] font-bold text-white disabled:bg-white/12 disabled:text-quiz-muted"
@@ -603,7 +664,7 @@ function Lobby({
           <div className="text-[13px] font-bold uppercase tracking-[0.08em] text-quiz-sky">
             You are in
           </div>
-          <h1 className="text-[40px] leading-[1.08] font-bold tracking-tight wrap-break-word">
+          <h1 className="text-[40px] leading-[1.08] font-bold tracking-tight break-words">
             {me?.name}
           </h1>
           <div className="flex items-center gap-3 text-lg text-white/80">
@@ -754,60 +815,6 @@ function Board({ state, me }: { state: SessionState; me: Me | null }) {
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-function ResultBanner({
-  me,
-  points,
-  typed,
-}: {
-  me: Me | null;
-  points: number;
-  typed: boolean;
-}) {
-  const right = me?.correct === true;
-  const answered = !!me?.answered;
-
-  return (
-    <div
-      role="status"
-      className={`mx-5 mt-4 flex shrink-0 animate-pop items-center gap-4 rounded-card p-4 ${
-        right ? "bg-quiz-sky text-quiz-dark" : "bg-white/10 text-white"
-      }`}
-    >
-      <span
-        className={`grid size-12 shrink-0 place-items-center rounded-full ${
-          right ? "bg-quiz-blue text-white" : "bg-white/15"
-        }`}
-      >
-        <Icon name={right ? "check" : "cross"} className="size-7" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="text-[26px] leading-none font-extrabold">
-          {right ? "Correct!" : answered ? "Not this time" : "No answer"}
-        </div>
-        <div className={`mt-1 text-[15px] ${right ? "" : "text-quiz-muted"}`}>
-          {right
-            ? `+${points} ${points === 1 ? "point" : "points"}`
-            : answered
-              ? typed
-                ? "The accepted answers are below."
-                : "The right answer is highlighted."
-              : "You didn't answer in time."}
-        </div>
-      </div>
-      {me?.score != null && (
-        <div className="shrink-0 text-right">
-          <div className="text-[12px] font-bold tracking-[0.08em] uppercase opacity-70">
-            Score
-          </div>
-          <div className="text-[28px] leading-none font-extrabold tabular-nums">
-            {me.score}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

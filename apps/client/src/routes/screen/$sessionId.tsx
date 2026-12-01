@@ -6,11 +6,12 @@ import {
   DEFAULT_PARTICIPANT_TREE,
   type Widget,
 } from "@durance/db/customSchemas";
+import { CategoryIcon } from "../../lib/CategoryIcon";
+import { FitText } from "../../lib/FitText";
 import { presets } from "../../lib/layout";
 import { AnswerGrid, isTrueFalse, LayoutView } from "../../lib/quizView";
 import { MediaPlayer } from "../../lib/MediaPlayer";
 import { useSession } from "../../lib/useSession";
-import { CategoryIcon } from "../../lib/CategoryIcon";
 
 export const Route = createFileRoute("/screen/$sessionId")({
   component: Screen,
@@ -151,7 +152,7 @@ function Header({
       <div className="flex items-center gap-7">
         <div className="text-4xl font-bold tracking-tight">{title}</div>
         {pill && (
-          <div className="flex h-11 items-center rounded-full bg-quiz-blue px-5.5 text-[22px] font-semibold uppercase tracking-[0.04em]">
+          <div className="flex h-11 items-center rounded-full bg-quiz-blue px-[22px] text-[22px] font-semibold uppercase tracking-[0.04em]">
             {pill}
           </div>
         )}
@@ -562,8 +563,9 @@ function QuestionScreen({
   secondsLeft: number | null;
 }) {
   const hasMedia = !!q.media;
+  const defaultProjector = Object.values(presets)[0]; // any preset works as the fallback
   const tree = hasMedia
-    ? (q.layout?.projector ?? Object.values(presets)[0])
+    ? (q.layout?.projector ?? defaultProjector)
     : (q.layout?.participant ?? DEFAULT_PARTICIPANT_TREE);
   const columns = hasMedia
     ? (q.layout?.projectorColumns ?? 1)
@@ -600,14 +602,21 @@ function QuestionScreen({
     switch (widget) {
       case "question":
         return (
-          <div className="@container flex h-full flex-col justify-center gap-6">
-            <div className="text-2xl font-semibold uppercase tracking-[0.08em] text-quiz-sky">
+          <div className="flex h-full min-h-0 flex-col gap-4">
+            <div className="shrink-0 text-2xl font-semibold uppercase tracking-[0.08em] text-quiz-sky">
               {eyebrow}
             </div>
-            <h1 className="text-[clamp(32px,7.5cqw,76px)] font-semibold leading-[1.08] tracking-tight">
-              {q.prompt}
-            </h1>
-            {hint && <div className="text-[26px] text-quiz-muted">{hint}</div>}
+            <div className="min-h-0 flex-1">
+              <FitText
+                text={q.prompt}
+                max={60}
+                min={24}
+                className="font-semibold leading-[1.1] tracking-tight"
+              />
+            </div>
+            {hint && (
+              <div className="shrink-0 text-[26px] text-quiz-muted">{hint}</div>
+            )}
           </div>
         );
       case "media":
@@ -684,16 +693,16 @@ function QuestionScreen({
         }
       />
 
-      <div className="min-h-0 flex-1 px-16 py-12">
-        <LayoutView node={tree} renderWidget={renderWidget} bare gap="gap-12" />
+      <div className="min-h-0 flex-1 px-16 py-10">
+        <LayoutView node={tree} renderWidget={renderWidget} bare gap="gap-10" />
       </div>
 
       {revealing && state.reveal?.explanation && (
-        <div className="mx-16 mb-6 flex shrink-0 items-baseline gap-5 rounded-card border border-quiz-line bg-quiz-panel px-8 py-5">
-          <span className="shrink-0 text-xl font-bold tracking-[0.08em] text-quiz-sky uppercase">
+        <div className="mx-16 mb-5 flex shrink-0 items-baseline gap-5 rounded-card border border-quiz-line bg-quiz-panel px-8 py-4">
+          <span className="shrink-0 text-lg font-bold tracking-[0.08em] text-quiz-sky uppercase">
             Why
           </span>
-          <p className="line-clamp-3 text-[30px] leading-snug">
+          <p className="line-clamp-3 text-[26px] leading-snug">
             {state.reveal.explanation}
           </p>
         </div>

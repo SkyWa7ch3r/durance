@@ -110,7 +110,7 @@ export function AnswerGrid({
         ref={scroller}
         className={`grid gap-3 ${
           stretch
-            ? "h-full @min-[640px]:gap-6"
+            ? "h-full @min-[640px]:gap-5"
             : "max-h-full content-start overflow-y-auto pb-2 [scrollbar-color:var(--color-quiz-sky)_transparent] [scrollbar-width:thin]"
         }`}
         style={{
@@ -140,13 +140,13 @@ export function AnswerGrid({
             ? "items-center gap-4 rounded-[18px] px-4"
             : vertical
               ? "flex-col justify-between rounded-tile p-[0.9em]"
-              : "items-center gap-[0.7em] rounded-tile px-[0.8em]";
+              : "items-center gap-[0.7em] rounded-tile px-[0.8em] py-[0.3em]";
           const className = `flex min-h-0 min-w-0 ${shape} ${tile} ${dim} ${ring}`;
           const divisor = trueFalse ? 7 : vertical ? 8 : 15;
           const style = {
             fontSize: compact
               ? "1.25rem"
-              : `clamp(1rem, calc(100cqw / ${cols} / ${divisor}), ${trueFalse ? "4rem" : vertical ? "2.5rem" : "2.25rem"})`,
+              : `clamp(1rem, calc(100cqw / ${cols} / ${divisor}), ${trueFalse ? "4rem" : vertical ? "2.25rem" : "2rem"})`,
             overflowWrap: "anywhere" as const,
             gridColumn: i === count - 1 ? `span ${lastSpan}` : undefined,
           };
@@ -158,7 +158,7 @@ export function AnswerGrid({
                   className={`grid shrink-0 place-items-center font-bold ${chip} ${
                     compact
                       ? "size-10 rounded-xl text-xl"
-                      : "size-[1.9em] rounded-[0.5em]"
+                      : "aspect-square h-[1.9em] max-h-full rounded-[0.5em]" // never taller than the tile
                   }`}
                 >
                   {String.fromCharCode(65 + i)}
@@ -169,14 +169,14 @@ export function AnswerGrid({
                   trueFalse
                     ? "min-w-0 flex-1 text-center"
                     : vertical
-                      ? "w-full text-left"
-                      : "min-w-0 flex-1 text-left"
+                      ? "line-clamp-4 w-full text-left"
+                      : "line-clamp-2 min-w-0 flex-1 text-left"
                 }`}
               >
                 {o.text}
               </span>
               {counts && (
-                <span className="shrink-0 font-bold tabular-nums">
+                <span className="shrink-0 pl-2 font-bold tabular-nums">
                   {counts[o.id] ?? 0}
                 </span>
               )}
